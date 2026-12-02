@@ -27,12 +27,12 @@ def font(name, size):
     raise SystemExit(f"нет шрифта {name}")
 
 
-def network(w, h, n, seed, alpha, line_w, node_scale):
+def network(w, h, n, seed, alpha, line_w, node_scale, xmax=None):
     """Светящиеся нейросвязи на чёрном (для сложения с фоном)."""
     rnd = random.Random(seed)
     layer = Image.new("RGB", (w, h))
     d = ImageDraw.Draw(layer)
-    pts = [(rnd.uniform(0, w), rnd.uniform(0, h)) for _ in range(n)]
+    pts = [(rnd.uniform(0, xmax or w), rnd.uniform(0, h)) for _ in range(n)]
     maxd = (w * h / n) ** 0.5 * 1.6
     for i, a in enumerate(pts):
         for b in pts[i + 1:]:
@@ -91,7 +91,7 @@ SAFE = (507, 508, 2053, 931)  # 1546x423: видно на всех устрой�
 CX = W // 2
 
 # фон: левая половина сети + её зеркало = идеальная симметрия
-half = network(W // 2, H, 85, 42, 0.55, 2, 1)
+half = network(W // 2, H, 85, 42, 0.55, 2, 1, xmax=W // 2 - 60)  # без точек на оси зеркала
 net = Image.new("RGB", (W, H))
 net.paste(half, (0, 0))
 net.paste(half.transpose(Image.FLIP_LEFT_RIGHT), (W // 2, 0))
@@ -107,19 +107,18 @@ bn = ImageChops.add(bn, radial(W, H, CX, 560, 300, TEAL, 0.16))
 bn = ImageChops.add(bn, radial(W, H, CX, 760, 620, VIOLET, 0.07))
 
 d = ImageDraw.Draw(bn)
-fl = font("Unbounded Black", 124)
+fl = font("Unbounded Black", 132)
 fs = font("Manrope Bold", 40)
 fp = font("Manrope Bold", 28)
 
 # размеры элементов стопки
-MS = 190  # маскот
-lb = d.textbbox((0, 0), "ИИнсайд", font=fl)
+MS = 230  # маскот
+LOGO_A, LOGO_B = "ИИ", "-нсайд"
+lb = d.textbbox((0, 0), LOGO_A + LOGO_B, font=fl)
 sb = d.textbbox((0, 0), "Нейросети изнутри — без хайпа и без воды", font=fs)
-pills = [("Разборы", TEAL), ("Эксперименты", VIOLET), ("Сравнения", YELLOW)]
-PH, PPAD, PGAP = 46, 22, 16
-G1, G2, G3 = 4, 18, 22
+G1, G2 = 6, 24
 mascot_vis = int(MS * 0.80)  # видимая высота кубика внутри кадра маскота
-stack_h = mascot_vis + G1 + (lb[3] - lb[1]) + G2 + (sb[3] - sb[1]) + G3 + PH
+stack_h = mascot_vis + G1 + (lb[3] - lb[1]) + G2 + (sb[3] - sb[1])
 y = (SAFE[1] + SAFE[3]) // 2 - stack_h // 2
 
 # маскот по центру
@@ -128,7 +127,7 @@ screen(bn, m, (CX - MS // 2, y - int(MS * 0.08)))
 y += mascot_vis + G1
 
 # логотип: «ИИ» бирюзовые со свечением, «нсайд» белые
-ii_w = d.textlength("ИИ", font=fl)
+ii_w = d.textlength(LOGO_A, font=fl)
 logo_w = lb[2] - lb[0]
 lx = CX - logo_w / 2 - lb[0]
 ly = y - lb[1]
@@ -137,25 +136,14 @@ ImageDraw.Draw(glow).text((lx, ly), "ИИ", font=fl, fill=TEAL)
 bn = ImageChops.add(bn, glow.filter(ImageFilter.GaussianBlur(16)).point(lambda v: int(v * 0.8)))
 d = ImageDraw.Draw(bn)
 d.text((lx, ly), "ИИ", font=fl, fill=TEAL)
-d.text((lx + ii_w, ly), "нсайд", font=fl, fill=WHITE)
+d.text((lx + ii_w, ly), LOGO_B, font=fl, fill=WHITE)
 y += (lb[3] - lb[1]) + G2
 
 # слоган
 sw = sb[2] - sb[0]
 d.text((CX - sw / 2 - sb[0], y - sb[1]), "Нейросети изнутри — без хайпа и без воды",
        font=fs, fill=WHITE)
-y += (sb[3] - sb[1]) + G3
-
-# рубрики
-widths = [d.textlength(t, font=fp) + 2 * PPAD for t, _ in pills]
-x = CX - (sum(widths) + PGAP * (len(pills) - 1)) / 2
-for (label, col), w in zip(pills, widths):
-    d.rounded_rectangle([x, y, x + w, y + PH], PH // 2, outline=col, width=3)
-    tb = d.textbbox((0, 0), label, font=fp)
-    d.text((x + (w - (tb[2] - tb[0])) / 2 - tb[0], y + (PH - (tb[3] - tb[1])) / 2 - tb[1]),
-           label, font=fp, fill=col)
-    x += w + PGAP
-bottom = y + PH
+bottom = y + (sb[3] - sb[1])
 
 bn.save(OUT / "banner-2560x1440.jpg", quality=95)
 

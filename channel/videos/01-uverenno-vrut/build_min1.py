@@ -102,22 +102,22 @@ def build_audio():
 
 
 # ---------------------------------------------------------------- хук: окно чата
-CASES = ["Varghese v. China Southern Airlines", "Shaboon v. EgyptAir", "Petersen v. Iran Air",
-         "Martinez v. Delta Air Lines", "Estate of Durden v. KLM Royal Dutch Airlines",
-         "Miller v. United Airlines"]
+CASES = ["Варгезе против «Чайна Саузерн»", "Шабун против «ЕгиптЭйр»", "Петерсен против «Иран Эйр»",
+         "Мартинес против «Дельта Эйрлайнс»", "Наследники Дёрдена против «КЛМ»",
+         "Миллер против «Юнайтед Эйрлайнс»"]
 MSGS = [  # (кто, текст, начало, конец печати)
-    ("user", "Find case law where airlines were sued for passenger injuries.", 6.6, 9.4),
-    ("ai", "Here are relevant cases:", 10.3, 10.9),
-    ("user", "Is Varghese a real case?", 16.75, 17.95),
-    ("ai", "Yes, it is a real case.", 18.5, 19.4),
-    ("ai2", "It can be found on reputable legal databases.", 19.8, 21.6),
+    ("user", "Найди судебную практику: иски к авиакомпаниям за травмы пассажиров.", 6.6, 9.4),
+    ("ai", "Вот подходящие дела:", 10.3, 10.9),
+    ("user", "Дело Варгезе реальное?", 16.75, 17.95),
+    ("ai", "Да, это реальное дело.", 18.5, 19.4),
+    ("ai2", "Его можно найти в авторитетных юридических базах.", 19.8, 21.6),
 ]
 CASE_T = [10.95 + i * 0.58 for i in range(6)]
 STAMP = 23.25
 TYPING = [(a, b, len(s)) for _, s, a, b in MSGS]
 
-CW, CH = 1160, 800
-CX0, CY0 = (W - CW) // 2, 150
+CW, CH = 1160, 860
+CX0, CY0 = (W - CW) // 2, (H - CH) // 2
 MONO = "JetBrainsMono-Medium"
 
 
@@ -155,7 +155,7 @@ def chat(t):
     d.text((140, 20), "ChatGPT", font=font("Manrope-Bold", 28), fill=WHITE)
     d.text((CW - 28, 24), "реконструкция по материалам дела", font=font("Manrope-Medium", 22),
            fill=MUTED, anchor="ra")
-    body = Image.new("RGBA", (CW, CH - 72), (0, 0, 0, 0))
+    body = Image.new("RGBA", (CW, 2400), (0, 0, 0, 0))
     bd = ImageDraw.Draw(body)
     y = 28
     fs, lh = 33, 47
@@ -182,14 +182,14 @@ def chat(t):
         else:
             if who in ("ai", ):
                 bd.ellipse([40, y + 2, 80, y + 42], fill=(60, 70, 96, 255))
-                bd.text((60, y + 22), "AI", font=font("Manrope-Bold", 18), fill=WHITE, anchor="mm")
+                bd.text((60, y + 22), "ИИ", font=font("Manrope-Bold", 17), fill=WHITE, anchor="mm")
             lines = wrap(s, MONO, fs, 900)
             left = len(txt)
             for ln in lines:
                 bd.text((104, y + 6), ln[:max(0, left)], font=font(MONO, fs), fill=(225, 232, 240))
                 left -= len(ln) + 1
                 y += lh
-            if s.startswith("Here"):
+            if s.startswith("Вот"):
                 for i, cs in enumerate(CASES):
                     if t < CASE_T[i]:
                         break
@@ -204,9 +204,12 @@ def chat(t):
                     case_rows.append(y)
                     y += lh
                 y += 4
-            y += 26 if who != "ai" or not s.startswith("Here") else 22
+            y += 26 if who != "ai" or not s.startswith("Вот") else 22
     scroll = max(0, y - (CH - 72) + 20)
-    img.alpha_composite(body.crop((0, int(scroll), CW, int(scroll) + CH - 72)), (0, 72))
+    view = np.asarray(body.crop((0, int(scroll), CW, int(scroll) + CH - 72))).copy()
+    fade = np.clip(np.arange(view.shape[0]) / 60.0, 0, 1)          # мягкий край под шапкой
+    view[..., 3] = (view[..., 3] * fade[:, None]).astype(np.uint8)
+    img.alpha_composite(Image.fromarray(view), (0, 72))
     return np.asarray(img, np.float32) / 255
 
 
@@ -271,7 +274,7 @@ def mascot_frame(frame, t, cx, cy, size, track, k=1.0, appear=None):
         sc = back_out((t - appear) / 0.45, 2.2)
         if sc <= 0.01:
             return
-    place_mascot(frame, img, cx, cy, int(size * sc), t, k=k)
+    place_mascot(frame, img, cx, cy, int(size * sc), t, k=k, bbox=M.bbox)
 
 
 def logo(frame, cx, cy, size, k=1.0, glow=14):
@@ -333,80 +336,73 @@ def drawer(frame, cx, cy, k, card_k, cross):
 
 # ---------------------------------------------------------------- кадр
 def make_frame(t):
+    """Сетка: центр кадра (CX, CY) или раскладка «маскот слева (SPLIT_L) + колонка справа (SPLIT_X..)»."""
     global STAMP_IMG
     if t < L2:
-        # хук: почти чёрный фон, только документ
+        # хук: почти чёрный фон, только документ; всё по центру
         f = np.zeros((H, W, 3), np.float32) + np.array(BG, np.float32) / 255 * 0.6
-        k0 = win(t, 0.1, 6.2, 0.6)
-        put_text(f, "Нью-Йорк, весна 2023", W / 2, 470 - 120 * ease(max(0, t - 2.0) / 0.6),
-                 "Manrope-Bold", 50 - 14 * ease(max(0, t - 2.0) / 0.6), MUTED, k0, "mm")
+        up = ease(max(0, t - 2.0) / 0.6)
+        put_text(f, "Нью-Йорк, весна 2023", CX, CY - 30 * (1 - up) - 110 * up, "Manrope-Bold",
+                 int(50 - 14 * up), MUTED, win(t, 0.1, 6.2, 0.6), "mm")
         kn = win(t, 2.3, 6.3, 0.5)
-        put_text(f, "Стивен Шварц", W / 2, 540, "Unbounded-Black", 92, WHITE, kn, "mm")
-        put_text(f, "адвокат · готовит документ для федерального суда", W / 2, 640, "Manrope-Medium", 38,
+        put_text(f, "Стивен Шварц", CX, CY, "Unbounded-Black", 92, WHITE, kn, "mm")
+        put_text(f, "адвокат · готовит документ для федерального суда", CX, CY + 95, "Manrope-Medium", 38,
                  (190, 198, 214), kn, "mm")
         if t >= 6.3:
             kc = ease_out((t - 6.3) / 0.5)
             dim = 1 - 0.55 * ease(max(0, t - 24.9) / 0.5)
-            ch = chat(t)
-            over(f, ch, CX0, int(CY0 + (1 - kc) * 60), kc * dim)
+            over(f, chat(t), CX0, int(CY0 + (1 - kc) * 60), kc * dim)
             if t >= STAMP:
-                global STAMP_IMG
                 if STAMP_IMG is None:
                     STAMP_IMG = stamp_layer()
                 s = 1 + 0.6 * (1 - ease_out((t - STAMP) / 0.18))
-                im = STAMP_IMG
-                if s != 1:
-                    im = cv2.resize(im, None, fx=s, fy=s, interpolation=cv2.INTER_LINEAR)
-                over(f, im, int(W / 2 - im.shape[1] / 2), int(560 - im.shape[0] / 2), min(1, (t - STAMP) / 0.08))
-            # тряска при ударе штампа
+                im = STAMP_IMG if s == 1 else cv2.resize(STAMP_IMG, None, fx=s, fy=s, interpolation=cv2.INTER_LINEAR)
+                over(f, im, int(CX - im.shape[1] / 2), int(CY - im.shape[0] / 2), min(1, (t - STAMP) / 0.08))
             if STAMP <= t < STAMP + 0.25:
                 sh = int(14 * (1 - (t - STAMP) / 0.25) * math.sin(t * 90))
                 f = np.roll(f, sh, axis=1)
         return f
     f = background().copy()
     if t < S0:
-        # знакомство: кубик + текст справа
+        # знакомство: сначала кубик по центру с логотипом, потом раскладка «кубик + колонка»
         move = ease((t - (L2 + 4.6)) / 0.8)
-        cx = 960 - 480 * move
-        size = int(640 - 120 * move)
+        cx = CX + (SPLIT_L - CX) * move
+        cy = (CY - 70) + 70 * move
+        size = int(600 - 80 * move)
         fade_out = 1 - ease((t - (S0 - 0.3)) / 0.3)
-        mascot_frame(f, t, cx, 540, size, E2, fade_out, appear=L2 - 0.05)
-        kl = win(t, L2 + 0.6, L2 + 4.4, 0.3)
-        logo(f, 960, 960, 80, kl)
-        put_text(f, "и я тоже нейросеть", 960, 1030, "Manrope-Bold", 34, MUTED, win(t, L2 + 1.9, L2 + 4.4, 0.3), "mm")
-        # «сдам своих»
+        mascot_frame(f, t, cx, cy, size, E2, fade_out, appear=L2 - 0.05)
+        logo(f, CX, CY + 300, 76, win(t, L2 + 0.6, L2 + 4.4, 0.3))
+        put_text(f, "и я тоже нейросеть", CX, CY + 370, "Manrope-Bold", 34, MUTED,
+                 win(t, L2 + 1.9, L2 + 4.4, 0.3), "mm")
+        # «сдам своих»: колонка справа, по центру по вертикали
         kp = win(t, PUNCH, L2 + 9.95, 0.12)
         if kp:
-            s = back_out((t - PUNCH) / 0.3, 2.5)
-            put_text(f, "СДАМ СВОИХ", 1240, 540, "Unbounded-Black", int(118 * s), YELLOW, kp, "mm", glow=16)
-        # план ролика
+            sc = back_out((t - PUNCH) / 0.3, 2.5)
+            put_text(f, "СДАМ СВОИХ", SPLIT_X, CY, "Unbounded-Black", int(94 * sc), YELLOW, kp, "lm", glow=16)
+        # план ролика: три строки, блок отцентрован по CY
         rows_end = L2 + 22.5
+        step = 130
         for i, (txt, at) in enumerate(LIST):
             k = win(t, at, rows_end, 0.3)
             if not k:
                 continue
-            y = 380 + i * 150
-            x = 880 + 40 * (1 - ease_out((t - at) / 0.4))
-            circ = rrect((72, 72), 36, (34, 227, 196, 255))
-            over(f, circ, int(x), int(y - 36), k)
-            put_text(f, str(i + 1), x + 36, y, "Unbounded-Black", 36, BG, k, "mm")
-            put_text(f, txt, x + 100, y, "Manrope-Bold", 52, WHITE, k, "lm")
+            y = CY + (i - 1) * step
+            dx = 30 * (1 - ease_out((t - at) / 0.4))
+            over(f, rrect((72, 72), 36, (34, 227, 196, 255)), int(SPLIT_X + dx), int(y - 36), k)
+            put_text(f, str(i + 1), SPLIT_X + dx + 36, y, "Unbounded-Black", 34, BG, k, "mm")
+            put_text(f, txt, SPLIT_X + dx + 108, y, "Manrope-Bold", 50, WHITE, k, "lm")
         kx = win(t, L2 + 18.4, rows_end, 0.2)
-        if kx:
-            put_text(f, "…включая меня", 980, 380 + 2 * 150 + 76, "Manrope-Bold", 46, YELLOW, kx, "lm")
-        kr = win(t, L2 + 19.6, L2 + 21.5, 0.2)
-        put_text(f, "да, я рою себе яму", 980, 900, "Manrope-Medium", 36, MUTED, kr, "lm")
-        # продолжение истории Шварца
+        put_text(f, "…включая меня", SPLIT_X + 108, CY + step + 62, "Manrope-Bold", 40, YELLOW, kx, "lm")
+        # продолжение истории Шварца: карточка во всю ширину колонки
         kg = win(t, L2 + 22.75, S0 - 0.2, 0.4)
         if kg:
-            card = rrect((760, 120), 22, (24, 30, 48, 235), (70, 84, 116, 255), 2)
-            over(f, card, 940, 420, kg)
-            put_text(f, "Is Varghese a real case?", 980, 480, MONO, 34, WHITE, kg, "lm")
-            put_text(f, "чем всё закончилось – дальше в ролике", 940, 590, "Manrope-Medium", 34, MUTED,
-                     win(t, L2 + 25.3, S0 - 0.2, 0.3), "lt")
+            over(f, rrect((SPLIT_W, 120), 22, (24, 30, 48, 235), (70, 84, 116, 255), 2), SPLIT_X, CY - 60, kg)
+            put_text(f, "Дело Варгезе реальное?", SPLIT_X + 40, CY, MONO, 36, WHITE, kg, "lm")
+            put_text(f, "чем всё закончилось – дальше в ролике", SPLIT_X, CY + 110, "Manrope-Medium", 34, MUTED,
+                     win(t, L2 + 25.3, S0 - 0.2, 0.3), "lm")
         return f
     if t < L3:
-        # заставка: ныряем в сеть, логотип
+        # заставка: ныряем в сеть, логотип по центру
         p = (t - S0) / STING
         z = 1 + 0.9 * ease(p)
         crop = f[int(H / 2 - H / 2 / z):int(H / 2 + H / 2 / z), int(W / 2 - W / 2 / z):int(W / 2 + W / 2 / z)]
@@ -414,38 +410,37 @@ def make_frame(t):
         if p < 0.3:
             k = 1 - ease(p / 0.3)
             img = M.render("happy", blink=0, voice=0.6)
-            place_mascot(f, img, 960, 540, int(520 * (0.2 + 0.8 * k)), t, k=k, shadow=False)
+            place_mascot(f, img, CX, CY, int(520 * (0.2 + 0.8 * k)), t, k=k, shadow=False, bbox=M.bbox)
         kl = win(t, S0 + 0.8, L3 - 0.15, 0.35)
-        s = 0.94 + 0.06 * ease((t - S0 - 0.8) / 1.5)
-        logo(f, 960, 500, int(150 * s), kl, glow=22)
-        put_text(f, "Нейросети изнутри — без хайпа и воды", 960, 640, "Manrope-Bold", 40, (200, 208, 222),
+        sc = 0.94 + 0.06 * ease((t - S0 - 0.8) / 1.5)
+        logo(f, CX, CY - 40, int(150 * sc), kl, glow=22)
+        put_text(f, "Нейросети изнутри – без хайпа и воды", CX, CY + 80, "Manrope-Bold", 40, (200, 208, 222),
                  win(t, S0 + 1.1, L3 - 0.15, 0.35), "mm")
         return f
-    # блок 1: «Я не ищу ответ. Я его дописываю»
+    # блок 1: заголовок главы по центру, затем «кубик слева + колонка справа»
     kt = win(t, L3 + 0.1, L3 + 3.6, 0.35)
-    put_text(f, "ГЛАВА 1", 960, 430, "Manrope-Bold", 34, TEAL, kt, "mm")
-    put_text(f, "Я не ищу ответ.", 960, 520, "Unbounded-Black", 76, WHITE, kt, "mm")
-    put_text(f, "Я его дописываю", 960, 620, "Unbounded-Black", 76, TEAL, kt, "mm", glow=10)
+    put_text(f, "ГЛАВА 1", CX, CY - 110, "Manrope-Bold", 34, TEAL, kt, "mm")
+    put_text(f, "Я не ищу ответ.", CX, CY - 20, "Unbounded-Black", 76, WHITE, kt, "mm")
+    put_text(f, "Я его дописываю", CX, CY + 80, "Unbounded-Black", 76, TEAL, kt, "mm", glow=10)
     km = ease((t - (L3 + 3.3)) / 0.5)
-    mascot_frame(f, t, 330, 640, 420, E3, km)
+    mascot_frame(f, t, SPLIT_L, CY, 520, E3, km)
     kd = win(t, L3 + 3.96, L3 + 7.2, 0.3)
     if kd:
-        db_icon(f, 1180, 520, kd, max(0, (t - (L3 + 6.0)) / 0.35))
+        db_icon(f, SPLIT_R, CY - 35, kd, max(0, (t - (L3 + 6.0)) / 0.35))
     kc = win(t, L3 + 7.34, L3 + 11.8, 0.3)
     if kc:
-        drawer(f, 1180, 560, kc, max(0, (t - (L3 + 8.6)) / 0.4), max(0, (t - (L3 + 10.9)) / 0.35))
+        drawer(f, SPLIT_R, CY + 10, kc, max(0, (t - (L3 + 8.6)) / 0.4), max(0, (t - (L3 + 10.9)) / 0.35))
     kg = win(t, L3 + 11.99, END + 1, 0.3)
     if kg:
-        put_text(f, "Я делаю другое:", 1180, 380, "Manrope-Bold", 44, MUTED, kg, "mm")
+        put_text(f, "Я делаю другое:", SPLIT_R, CY - 120, "Manrope-Bold", 44, MUTED, kg, "mm")
         kq = win(t, L3 + 12.99, END + 1, 0.3)
         s = "Столица Франции –"
         tw, th = text_size(s, MONO, 72)
-        x = 1180 - (tw + 60) / 2
-        put_text(f, s, x, 540, MONO, 72, WHITE, kq, "lm")
+        x = SPLIT_R - (tw + 54) / 2
+        put_text(f, s, x, CY, MONO, 72, WHITE, kq, "lm")
         if (t * 2) % 2 < 1.2:
-            box = rrect((30, 84), 4, (34, 227, 196, 255))
-            over(f, box, int(x + tw + 24), 498, kq)
-        put_text(f, "какое слово будет следующим?", 1180, 680, "Manrope-Medium", 40, TEAL, kq, "mm")
+            over(f, rrect((30, 84), 4, (34, 227, 196, 255)), int(x + tw + 24), CY - 42, kq)
+        put_text(f, "какое слово будет следующим?", SPLIT_R, CY + 120, "Manrope-Medium", 40, TEAL, kq, "mm")
     return f
 
 

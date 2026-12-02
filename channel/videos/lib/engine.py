@@ -18,6 +18,14 @@ RED = (255, 77, 109)
 WHITE = (242, 244, 248)
 MUTED = (140, 150, 170)
 
+# Сетка кадра: поля 120 px, всё выравнивается по этим линиям.
+MARGIN = 120
+CX, CY = W // 2, H // 2               # центр кадра
+SPLIT_L = 520                         # центр левой колонки (маскот в раскладке «маскот + плашки»)
+SPLIT_X = 900                         # левая граница правой колонки (плашки, списки)
+SPLIT_R = (SPLIT_X + W - MARGIN) // 2 # центр правой колонки = 1350
+SPLIT_W = W - MARGIN - SPLIT_X        # ширина правой колонки = 900
+
 
 # ---------------------------------------------------------------- утилиты
 def ease(x):
@@ -191,6 +199,9 @@ class Mascot:
         self.base = np.clip((base - corner) * 1.12, 0, 1)            # чёрный фон = прозрачный
         c1, c2 = self.eyes
         self.tilt = math.degrees(math.atan2(c2["cy"] - c1["cy"], c2["cx"] - c1["cx"]))
+        lum = self.base.max(2)
+        ys, xs = np.nonzero(lum > 0.10)
+        self.bbox = (xs.min(), ys.min(), xs.max(), ys.max())   # видимая часть кубика
         self.cache = {}
 
     def _eye(self, e, side, p, blink):
@@ -308,10 +319,15 @@ def blink_at(t, seed=1, every=3.6):
     return 0.0
 
 
-def place_mascot(frame, img, cx, cy, size, t, k=1.0, bob=True, shadow=True):
-    """Вписывает кубик размером size по центру (cx, cy) с покачиванием и тенью."""
+def place_mascot(frame, img, cx, cy, size, t, k=1.0, bob=True, shadow=True, bbox=None):
+    """Вписывает кубик: центр ВИДИМОЙ части (с антенной) ставится в (cx, cy)."""
     if k <= 0.003:
         return
+    if bbox is not None:
+        s_ = size / img.shape[0]
+        bx = (bbox[0] + bbox[2]) / 2 * s_
+        by = (bbox[1] + bbox[3]) / 2 * s_
+        cx, cy = cx + size / 2 - bx, cy + size / 2 - by
     dy = math.sin(t * 2 * math.pi / 2.8) * size * 0.018 if bob else 0
     rot = math.sin(t * 2 * math.pi / 5.3) * 1.4 if bob else 0
     im = Image.fromarray((img * 255).astype(np.uint8)).resize((size, size), Image.BILINEAR)
@@ -323,7 +339,8 @@ def place_mascot(frame, img, cx, cy, size, t, k=1.0, bob=True, shadow=True):
         sh = radial(sw, TEAL, 1.6)
         sh = np.asarray(Image.fromarray((sh * 255).astype(np.uint8)).resize((sw * 2, max(sw // 5, 4))),
                         np.float32) / 255
-        screen(frame, sh, int(cx - sw), int(cy + size * 0.43), 0.55 * k)
+        bottom = (bbox[3] / img.shape[0] * size - size / 2) if bbox is not None else size * 0.43
+        screen(frame, sh, int(cx - sw), int(cy + bottom + size * 0.03), 0.55 * k)
     screen(frame, arr, int(cx - size / 2), int(cy - size / 2 + dy), k)
 
 

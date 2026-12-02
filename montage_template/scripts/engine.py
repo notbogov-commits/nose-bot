@@ -183,17 +183,29 @@ def zoom_expr(motion, n):
     return z, cx, cy
 
 def render_image(still, length, motion, out, cap=None):
+    """Sub-pixel zoom (no integer rounding -> no jitter). Frames rendered with PIL affine + bicubic and piped to ffmpeg."""
     n = max(2, int(round(length * FPS)))
-    z, x, y = zoom_expr(motion, n)
-    vf = f"zoompan=z='{z}':x='{x}':y='{y}':d={n}:s={W}x{H}:fps={FPS}"
+    src = Image.open(still).convert("RGB")
+    SW, SH = src.size
+    z0, z1 = (1.0, 1.09) if motion != "out" else (1.09, 1.0)
     if cap:
-        cmd = ["ffmpeg", "-v", "error", "-y", "-i", still, "-loop", "1", "-framerate", str(FPS), "-i", cap,
-               "-filter_complex", f"[0]{vf}[a];[1]format=rgba,fade=in:st=0.6:d=0.6:alpha=1,fade=out:st={max(0.7, length - XF - 0.6):.2f}:d=0.5:alpha=1[c];[a][c]overlay=0:0,format=yuv420p",
+        cmd = ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
+               "-loop", "1", "-framerate", str(FPS), "-i", cap,
+               "-filter_complex", f"[1]format=rgba,fade=in:st=0.6:d=0.6:alpha=1,fade=out:st={max(0.7, length - XF - 0.6):.2f}:d=0.5:alpha=1[c];[0][c]overlay=0:0,format=yuv420p",
                "-frames:v", str(n), "-c:v", "libx264", "-crf", "18", "-preset", "veryfast", out]
     else:
-        cmd = ["ffmpeg", "-v", "error", "-y", "-i", still, "-vf", vf + ",format=yuv420p",
-               "-frames:v", str(n), "-c:v", "libx264", "-crf", "18", "-preset", "veryfast", out]
-    run(cmd)
+        cmd = ["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
+               "-vf", "format=yuv420p", "-frames:v", str(n), "-c:v", "libx264", "-crf", "18", "-preset", "veryfast", out]
+    p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+    for i in range(n):
+        z = z0 + (z1 - z0) * i / (n - 1)
+        vw, vh = SW / z, SH / z                      # visible window in source pixels (float)
+        ox, oy = (SW - vw) / 2, (SH - vh) / 2        # centred
+        sx, sy = vw / W, vh / H
+        fr = src.transform((W, H), Image.AFFINE, (sx, 0, ox, 0, sy, oy), resample=Image.BICUBIC)
+        p.stdin.write(fr.tobytes())
+    p.stdin.close(); err = p.stderr.read(); p.wait()
+    if p.returncode: sys.stderr.write(err.decode()[-2000:]); raise SystemExit("ffmpeg failed (render_image)")
 
 def duo_still(src, side, out):
     """blurred full-screen bg + image card on the side opposite the mascot"""
@@ -248,6 +260,25 @@ def xfade_chain(clips, durs, out, kinds=None):
     args += ["-filter_complex", ";".join(fc), "-map", prev, "-c:v", "libx264", "-crf", "18", "-preset", "veryfast", "-r", str(FPS), out]
     run(args)
 
+def clip_key(s, length):
+    tag = ["subpx1"] if s["type"] in ("image", "highlight", "still") else []
+    return hashlib.md5(json.dumps([{k: v for k, v in s.items() if k != "t"}, round(length, 3)] + tag, sort_keys=True).encode()).hexdigest()[:10]
+
+def _prerender(job):
+    s, length, outdir, key = job
+    out = os.path.join(outdir, f"{key}.mp4")
+    if os.path.exists(out): return
+    tmp = os.path.join(outdir, f"{key}.part.mp4")
+    if s["type"] == "image":
+        st = os.path.join(outdir, f"{key}_still.jpg"); prep_still(s["src"], st); render_image(st, length, s.get("motion", "in"), tmp)
+    elif s["type"] == "highlight":
+        st = os.path.join(outdir, f"{key}_hl.jpg"); title_still("", None, s["src"], st, k=2, blur=7)
+        tp = os.path.join(outdir, f"{key}_hltext.png"); title_still(s["text"], None, None, tp, transparent=True)
+        render_image(st, length, s.get("motion", "in"), tmp, tp)
+    elif s["type"] == "still":
+        render_image(s["src"], length, s.get("motion", "in"), tmp)
+    os.replace(tmp, out)
+
 def build(edl_path, outdir, final, only=None):
     edl = json.load(open(edl_path)); os.makedirs(outdir, exist_ok=True)
     shots = edl["shots"]; end = edl["end"]
@@ -255,11 +286,19 @@ def build(edl_path, outdir, final, only=None):
         a, b = only
         shots = [s for i, s in enumerate(shots) if s["t"] < b and (shots[i + 1]["t"] if i + 1 < len(shots) else end) > a]
         end = min(end, b)
+    jobs = []
+    for i, s in enumerate(shots):
+        if s["type"] in ("image", "highlight", "still"):
+            t1 = shots[i + 1]["t"] if i + 1 < len(shots) else end
+            L = t1 - s["t"] + XF; jobs.append((s, L, outdir, clip_key(s, L)))
+    from multiprocessing import Pool
+    with Pool(4) as pool:
+        for k, _ in enumerate(pool.imap_unordered(_prerender, jobs)): print(f"prerender {k+1}/{len(jobs)}", flush=True)
     clips, durs, kinds = [], [], []
     for i, s in enumerate(shots):
         t1 = shots[i + 1]["t"] if i + 1 < len(shots) else end
         dur = t1 - s["t"]; length = dur + XF
-        key = hashlib.md5(json.dumps([{k: v for k, v in s.items() if k != "t"}, round(length, 3)], sort_keys=True).encode()).hexdigest()[:10]
+        key = clip_key(s, length)
         out = os.path.join(outdir, f"{key}.mp4")
         if not os.path.exists(out):
             if s["type"] == "image":

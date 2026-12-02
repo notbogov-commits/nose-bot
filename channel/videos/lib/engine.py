@@ -141,7 +141,7 @@ def rrect(size, radius, fill, outline=None, width=2, ss=2):
 
 # ---------------------------------------------------------------- фон
 @functools.lru_cache(None)
-def background(seed=42, alpha=0.22):
+def background(seed=42, alpha=0.22, net_only=False):
     """Тёмный фон с едва заметной нейросетью по краям (центр спокойный)."""
     rnd = np.random.default_rng(seed)
     img = Image.new("RGB", (W, H), (0, 0, 0))
@@ -161,6 +161,8 @@ def background(seed=42, alpha=0.22):
     net = net + to_arr(img.filter(ImageFilter.GaussianBlur(5))) * 0.8
     yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
     calm = np.clip(np.sqrt(((xx - W / 2) / (W * 0.42)) ** 2 + ((yy - H / 2) / (H * 0.5)) ** 2), 0, 1) ** 2
+    if net_only:
+        return net * calm[..., None]
     bg = np.array(BG, np.float32) / 255
     vign = 1 - 0.35 * np.clip(np.sqrt(((xx - W / 2) / W) ** 2 + ((yy - H / 2) / H) ** 2) * 1.4, 0, 1)
     return np.clip(bg * vign[..., None] + net * calm[..., None], 0, 1)

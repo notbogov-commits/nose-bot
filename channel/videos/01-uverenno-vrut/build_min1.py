@@ -2,7 +2,7 @@
 
 Запуск: python3 build_min1.py  →  render/min1.mp4
 """
-import sys, json, math, pathlib, subprocess, textwrap
+import sys, json, math, pathlib, subprocess, textwrap, functools
 import numpy as np
 import cv2
 from PIL import Image, ImageDraw
@@ -29,10 +29,11 @@ CLIPS = {
     "b1": (3, 0.00, 3.74), "b2": (3, 3.74, 7.21), "b3": (3, 7.21, 11.83), "b4": (3, 11.83, 13.17),
     "b5": (3, 13.17, 16.33),
 }
-SEQ = [0.3, "h1", 0.5, "h2", 0.6, "h3", 0.3, "h4", 0.8, "h5", 0.4, "h6", 1.0, "n1", 1.6,
-       "i1", 0.5, "i2", 0.6, "i3", 0.15, "i4", 1.3, ("plan", 1.4), "i5", 0.5, "i6", 0.5, "i7", 0.6,
-       "i8", 0.4, "i9", 0.9, "i10", 0.3, "i11", 0.8, ("sting", 3.0), ("ch1", 3.2),
-       "b1", 0.5, "b2", 0.6, "b3", 0.6, "b4", 0.25, "b5", 1.8]
+# Паузы — только на стыках смысловых порций; внутри порции речь идёт сплошным потоком.
+SEQ = [0.3, "h1", 0.1, "h2", 0.5, "h3", 0.1, "h4", 0.15, "h5", 0.1, "h6", 0.5, "n1", 1.0,
+       "i1", 0.1, "i2", 0.1, "i3", 0.1, "i4", 0.7, ("plan", 0.7), "i5", 0.1, "i6", 0.1, "i7", 0.1,
+       "i8", 0.5, "i9", 0.1, "i10", 0.1, "i11", 0.4, ("sting", 4.6), ("ch1", 2.8),
+       "b1", 0.4, "b2", 0.1, "b3", 0.4, "b4", 0.1, "b5", 1.2]
 
 
 class Cue:
@@ -121,7 +122,11 @@ def build_audio():
     add(wh, S0 - 0.1)
     for f, d in [(880, 0), (1318.5, 0.09), (1760, 0.18)]:
         add(tone(f, 1.6, 2.5, 0.07), S0 + 0.85 + d)
-    # заставка главы
+    # плашка «от создателей канала ПОРОГ»
+    add(tone(660, 0.25, 14, 0.07) + tone(990, 0.25, 16, 0.04), PLATE)
+    # заставка главы: открывается замок этапа
+    add(noise(0.06, 80, 0.10, seed=12, lp=4) + tone(2200, 0.06, 60, 0.05), UNLOCK)
+    add(tone(1046.5, 0.9, 4, 0.06) + tone(1568, 0.9, 5, 0.03), UNLOCK + 0.12)
     add(tone(392, 2.2, 1.8, 0.09) + tone(587.3, 2.2, 2.0, 0.06), L3 + 0.15)
     add(np.convolve(np.random.default_rng(3).standard_normal(int(0.9 * SR)), np.ones(25) / 25, "same")
         * np.sin(np.linspace(0, np.pi, int(0.9 * SR))) ** 2 * 0.25, L3 - 0.3)
@@ -131,7 +136,7 @@ def build_audio():
         add(noise(0.1, 35, 0.12, seed=77, lp=8) + tone(180, 0.1, 30, 0.2), at)
     # музыка: с появления кубика, приглушается под голос и поднимается в паузах
     import os
-    mpath = pathlib.Path(os.environ.get("MUSIC", HERE / "audio" / "music.mp3"))
+    mpath = pathlib.Path(os.environ.get("MUSIC", HERE / "audio" / "music-options" / "mac-easy-lemon.mp3"))
     music = np.zeros(n)
     if mpath.exists():
         raw = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(mpath), "-ac", "1", "-ar", str(SR),
@@ -144,7 +149,7 @@ def build_audio():
         hop = SR // 20
         act = np.array([np.abs(voice[i:i + hop]).max() > 0.02 for i in range(0, n, hop)], np.float32)
         act = np.convolve(act, np.ones(9) / 9, "same").clip(0, 1)           # ~0.45 с сглаживания
-        gain = 0.30 - 0.17 * np.repeat(act, hop)[:n]
+        gain = 0.22 - 0.13 * np.repeat(act, hop)[:n]
         fade_in = np.clip((np.arange(n) - start) / (1.5 * SR), 0, 1)
         fade_out = np.clip((n - np.arange(n)) / (1.5 * SR), 0, 1)
         music *= gain * fade_in * fade_out
@@ -210,9 +215,7 @@ def chat(t):
     d.rectangle([0, 40, CW - 1, 70], fill=(24, 30, 48, 255))
     for i, c in enumerate([(255, 95, 87), (254, 188, 46), (40, 200, 64)]):
         d.ellipse([28 + i * 30, 27, 44 + i * 30, 43], fill=c)
-    d.text((140, 20), "ChatGPT", font=font("Manrope-Bold", 28), fill=WHITE)
-    d.text((CW - 28, 24), "реконструкция по материалам дела", font=font("Manrope-Medium", 22),
-           fill=MUTED, anchor="ra")
+    d.text((140, 35), "ChatGPT", font=font("Manrope-Bold", 34), fill=WHITE, anchor="lm")
     body = Image.new("RGBA", (CW, 2400), (0, 0, 0, 0))
     bd = ImageDraw.Draw(body)
     y = 28
@@ -391,101 +394,271 @@ def drawer(frame, cx, cy, k, card_k, cross):
         cross_mark(frame, cx, cy - 40, 230, cross * k)
 
 
+# ---------------------------------------------------------------- типографика: только три стиля
+# ПОДПИСЬ — капс, Manrope Bold 34; ТЕКСТ — с заглавной, Manrope Bold 48; ЗАГОЛОВОК — Unbounded Black 80.
+# (Моноширинный — только «экранный» текст: чат и строка-промпт.)
+def label(f, s, x, y, k=1.0, col=TEAL, anchor="mm"):
+    put_text(f, s.upper(), x, y, "Manrope-Bold", 34, col, k, anchor)
+
+
+def text(f, s, x, y, k=1.0, col=WHITE, anchor="mm", glow=0):
+    put_text(f, s, x, y, "Manrope-Bold", 48, col, k, anchor, glow=glow) if glow else \
+        put_text(f, s, x, y, "Manrope-Bold", 48, col, k, anchor)
+
+
+def title(f, s, x, y, k=1.0, col=WHITE, anchor="mm", glow=0, scale=1.0):
+    sz = max(8, int(80 * scale))
+    put_text(f, s, x, y, "Unbounded-Black", sz, col, k, anchor, glow=glow) if glow else \
+        put_text(f, s, x, y, "Unbounded-Black", sz, col, k, anchor)
+
+
+LIGHT = (205, 212, 226)
+
 # ---------------------------------------------------------------- кадр
-# ---------------------------------------------------------------- живые фоны (Pexels, размыты и тонированы)
-BROLL_DIR = pathlib.Path("/tmp/claude-0/-home-user-nose-bot/dac26346-182f-5f4f-a242-22f76b8f7678/scratchpad/broll")
-BROLL_SRC = {  # стоки только как размытый фон: имя: (файл, с какой секунды, сколько секунд)
-    "particles": ("particles.mp4", 20, 60),
-}
+# Правило моушена: каждый элемент уходит тем же движением, каким пришёл (сдвиг/масштаб × (1 - k)),
+# поэтому всё строится на win() — симметричный вход и выход.
 ASSETS = HERE / "assets"   # то, что «показываем», — фото с Викисклада (см. assets/CREDITS.md)
-BTRACK = [  # (источник, начало, конец, параметры); "wiki:файл" — фото
-    ("wiki:courthouse-sdny.jpg", C["h1"].s - 0.3, C["h3"].s + 0.3,
+BTRACK = [  # (фото, начало, конец, параметры)
+    ("courthouse-sdny.jpg", C["h1"].s - 0.3, C["h3"].s + 0.3,
      dict(blur=0.6, bright=0.62, sat=0.7, zoom=0.10, pan=(0.0, -0.04), focus=(0.5, 0.55))),
-    ("wiki:courthouse-sdny.jpg", C["h3"].s - 0.4, C["n1"].e + 1.4,       # то же здание, но размыто за чатом
+    ("courthouse-sdny.jpg", C["h3"].s - 0.4, C["n1"].e + 1.0,       # то же здание, размыто за чатом
      dict(blur=5.0, bright=0.7, sat=0.75, zoom=0.12, pan=(0.05, 0.0), focus=(0.4, 0.4))),
-    ("particles", L2 - 0.4, C["b4"].s + 0.3, dict(blur=1.0, bright=0.55, speed=0.35, sat=0.8,
-                                                  tint=(0.45, 0.85, 1.0), zoom=0.0)),
-    ("wiki:paris-eiffel.jpg", C["b4"].s - 0.2, END + 1,
+    ("servers-wmf.jpg", C["b2"].s - 0.3, C["b3"].s + 0.2,           # «я не лезу в базу данных»
+     dict(blur=0.8, bright=0.55, sat=0.6, zoom=0.10, pan=(0.04, 0.0), focus=(0.45, 0.5))),
+    ("card-catalog.jpg", C["b3"].s - 0.2, C["b4"].s + 0.2,          # «шкаф с карточками»
+     dict(blur=0.8, bright=0.6, sat=0.75, zoom=0.10, pan=(-0.03, -0.02), focus=(0.55, 0.5))),
+    ("paris-eiffel.jpg", C["b4"].s - 0.2, END + 1,
      dict(blur=1.0, bright=0.5, sat=0.65, zoom=0.08, pan=(0.03, 0.0), focus=(0.5, 0.45))),
 ]
-BROLL_CREDITS = [
-    "StefWithAnF – https://www.pexels.com/video/close-up-of-falling-glitters-in-liquid-3967095/",
-]
+BROLL_CREDITS = []
+PLATE = C["sting"].s + 2.2          # сноска «*от создателей канала ПОРОГ»
+UNLOCK = C["ch1"].s + 0.7           # открывается этап 1
+CH1_LEN = 88.0                      # длина главы 1 целиком (для линии-таймера; уточнится при полной сборке)
 
 
 def prepare_broll():
-    for name, (fn, st, du) in BROLL_SRC.items():
-        broll.prepare(name, BROLL_DIR / fn, st, du)
+    pass
+
+
+_STATIC = None
+
+
+def static_bg():
+    """Статичный фон для сцен с кубиком: глубокий синий, мягкие пятна света, тонкая сеть по краям."""
+    global _STATIC
+    if _STATIC is None:
+        yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+        f = np.zeros((H, W, 3), np.float32) + np.array(BG, np.float32) / 255
+        top = np.array((16, 24, 46), np.float32) / 255
+        f = f + (top - f) * np.clip(1 - yy / H, 0, 1)[..., None] * 0.9
+
+        def glow(cx, cy, rx, ry, col, a):
+            r = ((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2
+            return np.exp(-r)[..., None] * np.array(col, np.float32) / 255 * a
+        f = f + glow(SPLIT_L, CY + 40, 560, 420, TEAL, 0.10) + glow(W - 260, 120, 700, 420, VIOLET, 0.10)
+        f = f + glow(W * 0.62, H + 80, 900, 300, TEAL, 0.05)
+        f = 1 - (1 - f) * (1 - background(net_only=True) * 0.7)
+        f = f * broll.vignette(0.45)
+        grain = np.random.default_rng(7).normal(0, 0.006, (H, W, 1)).astype(np.float32)
+        _STATIC = np.clip(f + grain, 0, 1)
+    return _STATIC
 
 
 def bg_at(t, net=False):
-    """Фон кадра: тёмная база + живое видео с плавными переходами (+ нейросеть поверх в сценах с кубиком)."""
-    f = np.zeros((H, W, 3), np.float32) + np.array(BG, np.float32) / 255
+    """Фон кадра: в хуке — фото, в сценах с кубиком — статичный фон; фото проявляется поверх плавно."""
+    f = static_bg().copy() if net else np.zeros((H, W, 3), np.float32) + np.array(BG, np.float32) / 255
     for name, a, b, prm in BTRACK:
         k = win(t, a, b, 0.6)
         if k > 0:
-            if name.startswith("wiki:"):
-                fr = broll.photo(ASSETS / name[5:], t - a, dur=b - a, **prm)
-            else:
-                fr = broll.frame(name, t - a, dur=b - a, **prm)
-            f = f * (1 - k) + np.maximum(fr, f) * k
-    f = f * broll.vignette()
-    if net:
-        n = background(net_only=True)
-        f = 1 - (1 - f) * (1 - n * 0.8)
+            fr = broll.photo(ASSETS / name, t - a, dur=b - a, **prm) * broll.vignette()
+            f = f * (1 - k) + fr * k
     return f
+
+
+# ---------------------------------------------------------------- квест: этапы ролика
+STAGES = ["Почему мы врём", "Ловлю на этом себя", "5 приёмов, как нас поймать"]
+
+
+@functools.lru_cache(None)
+def lock_icon(size, open_q, col):
+    """Замок; open_q 0..10 — насколько поднята дужка (кешируем по шагам)."""
+    o = open_q / 10
+    ss = 3
+    S = size * ss
+    img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    c = tuple(col) + (255,)
+    bw, bh = S * 0.62, S * 0.42
+    bx, by = (S - bw) / 2, S * 0.48
+    lift = S * 0.16 * o
+    sw = S * 0.40
+    sx = (S - sw) / 2 + S * 0.12 * o
+    d.arc([sx, by - sw * 0.75 - lift, sx + sw, by + sw * 0.25 - lift], 180, 360, fill=c, width=int(S * 0.08))
+    d.line([sx + S * 0.04, by - sw * 0.25 - lift, sx + S * 0.04, by - lift + S * 0.02], fill=c, width=int(S * 0.08))
+    if o < 0.5:
+        d.line([sx + sw - S * 0.04, by - sw * 0.25 - lift, sx + sw - S * 0.04, by], fill=c, width=int(S * 0.08))
+    d.rounded_rectangle([bx, by, bx + bw, by + bh], int(S * 0.08), fill=c)
+    d.ellipse([S / 2 - S * 0.05, by + bh * 0.35, S / 2 + S * 0.05, by + bh * 0.35 + S * 0.10], fill=(11, 15, 26, 255))
+    img = img.resize((size, size), Image.LANCZOS)
+    return np.asarray(img, np.float32) / 255
+
+
+def stage_card(f, x, y, w, h, i, reveal, unlock, k, dx=0.0):
+    """Карточка этапа: закрыта (замок, название скрыто) → название проявляется → замок открывается."""
+    if k <= 0:
+        return
+    x = int(x + dx)
+    edge = tuple(int(a + (b - a) * unlock) for a, b in zip((60, 72, 100), TEAL))
+    over(f, rrect((w, h), 24, (22, 28, 46, 235), edge + (255,), 2 + int(2 * unlock)), x, int(y - h / 2), k)
+    cxx = x + 64
+    over(f, rrect((80, 80), 40, tuple(int(c * (0.25 + 0.75 * unlock)) for c in TEAL) + (255,)), cxx - 40, y - 40, k)
+    li = lock_icon(50, int(round(unlock * 10)), BG if unlock > 0.5 else (200, 210, 225))
+    over(f, li, cxx - 25, y - 27, k)
+    if reveal < 1:     # скрытое название: «замазанные» полосы
+        bx = x + 132
+        for bwid in (200, 130, 240):
+            over(f, rrect((bwid, 34), 17, (70, 80, 106, 255)), bx, y - 17, k * (1 - reveal))
+            bx += bwid + 18
+    if reveal > 0:
+        text(f, STAGES[i], x + 132 + 16 * (1 - reveal), y, k * reveal, WHITE, "lm")
+
+
+def stage_row(f, t, cx, cy, opened, unlock_at, k):
+    """Полоса прогресса квеста (в заставках глав): 3 замка, текущий открывается."""
+    for i in range(3):
+        u = 1.0 if i < opened else (ease((t - unlock_at) / 0.5) if i == opened else 0.0)
+        x = cx + (i - 1) * 130
+        col = tuple(int(c * (0.25 + 0.75 * u)) for c in TEAL)
+        pop = 1 + 0.18 * math.sin(math.pi * min(1, max(0, (t - unlock_at) / 0.5))) if i == opened else 1
+        sz = int(80 * pop)
+        over(f, rrect((sz, sz), sz // 2, col + (255,), (70, 84, 116, 255) if u < 0.5 else None, 2), int(x - sz / 2),
+             int(cy - sz / 2), k)
+        li = lock_icon(48, int(round(u * 10)), BG if u > 0.5 else (170, 180, 200))
+        over(f, li, int(x - 24), int(cy - 26), k)
+        if i < 2:
+            lw = 130 - 80
+            over(f, rrect((lw - 16, 4), 2, (TEAL if i < opened else (60, 72, 100)) + (255,)), int(x + 48), int(cy - 2), k)
 
 
 CHAPTER = ("1", "Я не ищу ответ", "Я его дописываю")
 
 
-def chapter_card(f, t, cue, num, line1, line2):
-    """Отдельная пауза-заставка главы: номер, название, тонкая линия. Всё по центру."""
-    k = win(t, cue.s + 0.05, cue.e, 0.4)
+def chapter_card(f, t, cue, end, num, line1, line2, opened):
+    """Заставка главы: прогресс квеста (открывается этап), номер, название. Уходит тем же движением."""
+    k = win(t, cue.s + 0.05, end, 0.45)
     if not k:
         return
-    p = ease_out((t - cue.s) / 0.8)
-    put_text(f, f"ГЛАВА {num}", CX, CY - 150, "Manrope-Bold", 36, TEAL, k, "mm")
-    lw = int(160 * p)
-    over(f, rrect((max(lw, 2), 4), 2, (34, 227, 196, 255)), CX - lw // 2, CY - 108, k)
-    put_text(f, line1, CX, CY - 20, "Unbounded-Black", 80, WHITE, k * ease((t - cue.s - 0.25) / 0.4), "mm")
-    put_text(f, line2, CX, CY + 90, "Unbounded-Black", 80, TEAL, k * ease((t - cue.s - 0.7) / 0.4), "mm", glow=10)
+    stage_row(f, t, CX, CY - 250, opened, UNLOCK if num == "1" else cue.s + 0.7, k)
+    dy = 24 * (1 - k)
+    label(f, f"Глава {num}", CX, CY - 130 + dy, k)
+    lw = int(160 * k)
+    over(f, rrect((max(lw, 2), 4), 2, (34, 227, 196, 255)), CX - lw // 2, int(CY - 92 + dy), k)
+    k1 = min(k, ease((t - cue.s - 0.35) / 0.45))
+    k2 = min(k, ease((t - cue.s - 0.75) / 0.45))
+    title(f, line1, CX, CY + 10 + 30 * (1 - k1), k1)
+    title(f, line2, CX, CY + 120 + 30 * (1 - k2), k2, TEAL, glow=10)
 
 
-def corner_label(f, t, since, num, title):
-    """Постоянная метка главы в левом верхнем углу (по полю сетки)."""
+def chapter_hud(f, t, since, num, name, length):
+    """Метка главы слева сверху + линия-таймер главы внизу: видно, сколько осталось до конца блока."""
     k = ease((t - since) / 0.5)
     if k <= 0:
         return
-    over(f, rrect((56, 56), 28, (34, 227, 196, 255)), MARGIN, 64, k)
-    put_text(f, num, MARGIN + 28, 92, "Unbounded-Black", 26, BG, k, "mm")
-    put_text(f, title, MARGIN + 76, 92, "Manrope-Bold", 30, (200, 208, 222), k, "lm")
+    dx = -20 * (1 - k)
+    over(f, rrect((56, 56), 28, (34, 227, 196, 255)), int(MARGIN + dx), 64, k)
+    put_text(f, num, MARGIN + 28 + dx, 92, "Unbounded-Black", 26, BG, k, "mm")
+    label(f, name, MARGIN + 76 + dx, 92, k, LIGHT, "lm")
+    # линия-таймер: тонкая дорожка на всю ширину сетки, заполняется к концу главы
+    y = H - 64
+    full = W - 2 * MARGIN
+    p = min(1.0, max(0.0, (t - since) / length))
+    over(f, rrect((full, 6), 3, (255, 255, 255, 40)), MARGIN, y - 3, k)
+    fw = int(full * p)
+    if fw > 6:
+        over(f, rrect((fw, 6), 3, (34, 227, 196, 255)), MARGIN, y - 3, k)
+    dot = rrect((18, 18), 9, (34, 227, 196, 255))
+    over(f, dot, int(MARGIN + fw - 9), y - 9, k)
+
+
+_AVA = None
+
+
+def porog_footnote(f, t, logo_right, logo_top, k):
+    """Вишенка на торте: красная звёздочка у логотипа + сноска внизу кадра с аватаркой."""
+    global _AVA
+    if k <= 0:
+        return
+    if _AVA is None:
+        a = Image.open(ASSETS / "porog-avatar.png").convert("RGBA").resize((64, 64), Image.LANCZOS)
+        m = Image.new("L", (192, 192), 0)
+        ImageDraw.Draw(m).ellipse([0, 0, 191, 191], fill=255)
+        a.putalpha(m.resize((64, 64), Image.LANCZOS))
+        ring = Image.new("RGBA", (72, 72), (0, 0, 0, 0))
+        ImageDraw.Draw(ring).ellipse([1, 1, 70, 70], outline=RED + (255,), width=3)
+        ring.alpha_composite(a, (4, 4))
+        _AVA = np.asarray(ring, np.float32) / 255
+    # звёздочка «вскакивает» у верхнего правого угла логотипа
+    ks = min(k, ease((t - PLATE) / 0.25))
+    sc = back_out(min(1, (t - PLATE) / 0.35), 3.0) if t < PLATE + 0.35 else 1.0
+    put_text(f, "*", logo_right + 14, logo_top + 10, "Unbounded-Black", max(8, int(96 * sc * (0.7 + 0.3 * k))), RED,
+             ks, "lm", glow=10)
+    # сноска внизу, как в договоре мелким шрифтом, только честно
+    kf = min(k, ease((t - PLATE - 0.3) / 0.4))
+    s1, s2 = "*ОТ СОЗДАТЕЛЕЙ КАНАЛА ", "ПОРОГ"
+    w1, _ = text_size(s1, "Manrope-Bold", 34)
+    w2, _ = text_size(s2, "Manrope-Bold", 34)
+    tw = 72 + 18 + w1 + w2
+    x0 = CX - tw / 2
+    y = H - 110 + 20 * (1 - kf)
+    over(f, _AVA, int(x0), int(y - 36), kf)
+    put_text(f, s1, x0 + 90, y, "Manrope-Bold", 34, LIGHT, kf, "lm")
+    put_text(f, s2, x0 + 90 + w1, y, "Manrope-Bold", 34, RED, kf, "lm")
+
+
+def full_photo_scene(f, t, cue, k, lbl, cross_at, card=None):
+    """Полноэкранное фото (без кубика): подпись по центру, потом красный крест «это не так»."""
+    if k <= 0:
+        return
+    dy = 30 * (1 - k)
+    if card:
+        kc = min(k, ease((t - card[1]) / 0.5))
+        ch = rrect((780, 150), 20, (242, 244, 248, 255))
+        yy = CY + 40 + 60 * (1 - kc) + dy
+        over(f, ch, CX - 390, int(yy - 75), kc)
+        text(f, card[0], CX, yy, kc, (20, 26, 40))
+    ly = CY - 160 if card else CY
+    w, _ = text_size(lbl.upper(), "Manrope-Bold", 34)
+    over(f, rrect((int(w + 64), 68), 34, (11, 15, 26, 220), (34, 227, 196, 255), 2), int(CX - w / 2 - 32),
+         int(ly - 34 + dy), k)
+    label(f, lbl, CX, ly + dy, k)
+    if t > cross_at:      # крест — по центру того, что отрицаем (подпись или карточка)
+        cross_mark(f, CX, int(CY + 40 if card else CY), 150, min(1, (t - cross_at) / 0.35) * k)
 
 
 def make_frame(t):
     """Сетка: центр кадра (CX, CY) или раскладка «маскот слева (SPLIT_L) + колонка справа (SPLIT_X..)»."""
     global STAMP_IMG
     if t < L2:
-        # хук: живой фон (здание суда / ноутбук), текст и документ по центру
+        # хук: фото здания суда; текст и чат по центру
         f = bg_at(t)
         t1, t2, t3 = C["h1"].s, C["h2"].s, C["h3"].s
         up = ease((t - t2) / 0.6)
-        put_text(f, "Нью-Йорк, весна 2023", CX, CY - 30 * (1 - up) - 110 * up, "Manrope-Bold",
-                 int(50 - 14 * up), MUTED, win(t, t1, t3 - 0.1, 0.5), "mm")
+        kl = win(t, t1, t3 - 0.1, 0.5)
+        label(f, "Нью-Йорк, весна 2023", CX, CY - 20 * (1 - kl) * (1 - up) - 120 * up, kl, LIGHT)
         kn = win(t, t2 + 0.1, t3 - 0.1, 0.45)
-        put_text(f, "Стивен Шварц", CX, CY, "Unbounded-Black", 92, WHITE, kn, "mm")
-        put_text(f, "адвокат · готовит документ для федерального суда", CX, CY + 95, "Manrope-Medium", 38,
-                 (190, 198, 214), kn, "mm")
+        title(f, "Стивен Шварц", CX, CY - 10 + 24 * (1 - kn), kn)
+        text(f, "Адвокат готовит документ для федерального суда", CX, CY + 90 + 24 * (1 - kn), kn, LIGHT)
         if t >= t3:
-            kc = ease_out((t - t3) / 0.5)
-            out = 1 - ease((t - (C["n1"].e + 0.9)) / 0.6)            # уходим в чёрное перед кубиком
-            over(f, chat(t), CX0, int(CY0 + (1 - kc) * 60), kc * out * (1 - 0.45 * ease((t - C["n1"].e) / 0.4)))
+            kc = win(t, t3, C["n1"].e + 0.9, 0.5)              # пришёл снизу — снизу и уходит
+            dy = int((1 - kc) * 60)
+            label(f, "Реконструкция по материалам дела", CX, CY0 - 40 + dy, kc, MUTED)
+            over(f, chat(t), CX0, CY0 + dy, kc)
             if t >= STAMP:
                 if STAMP_IMG is None:
                     STAMP_IMG = stamp_layer()
                 s = 1 + 0.6 * (1 - ease_out((t - STAMP) / 0.18))
                 im = STAMP_IMG if s == 1 else cv2.resize(STAMP_IMG, None, fx=s, fy=s, interpolation=cv2.INTER_LINEAR)
-                over(f, im, int(CX - im.shape[1] / 2), int(CY - im.shape[0] / 2), min(1, (t - STAMP) / 0.08) * out)
+                over(f, im, int(CX - im.shape[1] / 2), int(CY - im.shape[0] / 2) + dy, min(1, (t - STAMP) / 0.08) * kc)
             if STAMP <= t < STAMP + 0.25:
                 sh = int(14 * (1 - (t - STAMP) / 0.25) * math.sin(t * 90))
                 f = np.roll(f, sh, axis=1)
@@ -494,83 +667,93 @@ def make_frame(t):
     if t < S0:
         # знакомство: кубик по центру с логотипом → раскладка «кубик + колонка»
         mv0 = C["i3"].s
-        move = ease((t - mv0) / 0.8)
+        move = ease((t - mv0) / 0.9)
         cx = CX + (SPLIT_L - CX) * move
         cy = (CY - 70) + 70 * move
         size = int(600 - 80 * move)
-        fade_out = 1 - ease((t - (S0 - 0.3)) / 0.3)
-        mascot_frame(f, t, cx, cy, size, E2, fade_out, appear=L2 - 0.05)
-        logo(f, CX, CY + 300, 76, win(t, C["i1"].s + 0.6, mv0 - 0.1, 0.3))
-        put_text(f, "и я тоже нейросеть", CX, CY + 370, "Manrope-Bold", 34, MUTED,
-                 win(t, C["i1"].s + 1.9, mv0 - 0.1, 0.3), "mm")
-        # «сдам своих»: держим всю паузу после фразы
-        kp = win(t, PUNCH, C["plan"].s - 0.1, 0.15)
+        mascot_frame(f, t, cx, cy, size, E2, 1.0, appear=L2 - 0.05)
+        kl = win(t, C["i1"].s + 0.6, mv0 - 0.05, 0.35)
+        logo(f, CX, CY + 290 + 20 * (1 - kl), 76, kl)
+        kt = win(t, C["i1"].s + 1.9, mv0 - 0.05, 0.35)
+        text(f, "И я тоже нейросеть", CX, CY + 375 + 20 * (1 - kt), kt, LIGHT)
+        # «сдам своих»: вырастает и так же сжимается
+        kp = win(t, PUNCH, C["plan"].s + 0.1, 0.25)
         if kp:
-            sc = back_out((t - PUNCH) / 0.3, 2.5)
-            put_text(f, "СДАМ СВОИХ", SPLIT_X, CY, "Unbounded-Black", int(94 * sc), YELLOW, kp, "lm", glow=16)
-        # план ролика: заголовок в паузе, затем пункты по одному
-        rows_end = C["i10"].s - 0.2
-        kh = win(t, C["plan"].s, rows_end, 0.35)
-        put_text(f, "В ЭТОМ РОЛИКЕ", SPLIT_X, CY - 230, "Manrope-Bold", 34, TEAL, kh, "lm")
-        step = 130
-        for i, (txt, at) in enumerate(LIST):
-            k = win(t, at, rows_end, 0.3)
+            sc = back_out(min(1, (t - PUNCH) / 0.3), 2.5) if t < PUNCH + 0.3 else 0.6 + 0.4 * kp
+            title(f, "СДАМ СВОИХ", SPLIT_X, CY, kp, YELLOW, "lm", glow=16, scale=1.15 * sc)
+        # квест: три закрытых этапа, названия открываются по мере рассказа
+        rows_end = C["i10"].s - 0.1
+        kh = win(t, C["plan"].s + 0.15, rows_end, 0.35)
+        label(f, "В этом ролике · 3 этапа", SPLIT_X + 24 * (1 - kh), CY - 250, kh, TEAL, "lm")
+        for i, (_, at) in enumerate(LIST):
+            k = win(t, C["plan"].s + 0.25 + i * 0.12, rows_end - (2 - i) * 0.08, 0.35)
             if not k:
                 continue
-            y = CY - 100 + i * step
-            dx = 30 * (1 - ease_out((t - at) / 0.4))
-            over(f, rrect((72, 72), 36, (34, 227, 196, 255)), int(SPLIT_X + dx), int(y - 36), k)
-            put_text(f, str(i + 1), SPLIT_X + dx + 36, y, "Unbounded-Black", 34, BG, k, "mm")
-            put_text(f, txt, SPLIT_X + dx + 108, y, "Manrope-Bold", 50, WHITE, k, "lm")
-        kx = win(t, C["i8"].s, rows_end, 0.2)
-        put_text(f, "…включая меня", SPLIT_X + 108, CY - 100 + 2 * step + 62, "Manrope-Bold", 40, YELLOW, kx, "lm")
+            rv = ease((t - at) / 0.4)
+            stage_card(f, SPLIT_X, CY - 140 + i * 150, SPLIT_W, 128, i, rv, 0.0, k, dx=40 * (1 - k))
         # продолжение истории Шварца
-        kg = win(t, C["i10"].s + 0.1, S0 - 0.2, 0.4)
+        kg = win(t, C["i10"].s + 0.1, S0 - 0.15, 0.4)
         if kg:
-            over(f, rrect((SPLIT_W, 120), 22, (24, 30, 48, 235), (70, 84, 116, 255), 2), SPLIT_X, CY - 60, kg)
-            put_text(f, "Дело Варгезе реальное?", SPLIT_X + 40, CY, MONO, 36, WHITE, kg, "lm")
-            put_text(f, "чем всё закончилось – дальше в ролике", SPLIT_X, CY + 110, "Manrope-Medium", 34, MUTED,
-                     win(t, C["i11"].s, S0 - 0.2, 0.3), "lm")
+            dx = 40 * (1 - kg)
+            over(f, rrect((SPLIT_W, 128), 24, (24, 30, 48, 235), (70, 84, 116, 255), 2), int(SPLIT_X + dx), CY - 104, kg)
+            text(f, "Дело Варгезе реальное?", SPLIT_X + 44 + dx, CY - 40, kg, WHITE, "lm")
+            k2 = win(t, C["i11"].s, S0 - 0.15, 0.35)
+            text(f, "Чем всё закончилось — дальше", SPLIT_X + 40 * (1 - k2), CY + 90, k2, MUTED, "lm")
         return f
     if t < L3:
-        # заставка канала: ныряем в сеть, логотип по центру
-        p = (t - S0) / STING
-        z = 1 + 0.9 * ease(p)
+        # заставка канала: кубик плавно выходит из левой колонки в центр, уменьшается и «улетает внутрь»,
+        # камера ныряет за ним; затем логотип и сноска ПОРОГ; всё уходит обратным движением
+        p = t - S0
+        zp = ease((p - 0.25) / 1.4)
+        z = 1 + 0.9 * zp
         crop = f[int(H / 2 - H / 2 / z):int(H / 2 + H / 2 / z), int(W / 2 - W / 2 / z):int(W / 2 + W / 2 / z)]
         f = cv2.resize(crop, (W, H), interpolation=cv2.INTER_LINEAR)
-        if p < 0.3:
-            k = 1 - ease(p / 0.3)
-            img = M.render("happy", blink=0, voice=0.6)
-            place_mascot(f, img, CX, CY, int(520 * (0.2 + 0.8 * k)), t, k=k, shadow=False, bbox=M.bbox)
-        kl = win(t, S0 + 0.8, L3 - 0.15, 0.35)
-        sc = 0.94 + 0.06 * ease((t - S0 - 0.8) / 1.5)
-        logo(f, CX, CY - 40, int(150 * sc), kl, glow=22)
-        put_text(f, "Нейросети изнутри – без хайпа и воды", CX, CY + 80, "Manrope-Bold", 40, (200, 208, 222),
-                 win(t, S0 + 1.1, L3 - 0.15, 0.35), "mm")
+        mvp = ease(p / 0.8)
+        cx = SPLIT_L + (CX - SPLIT_L) * mvp
+        cy = CY + (CY - 40 - CY) * mvp
+        shrink = ease((p - 0.35) / 0.8)
+        size = int(520 * (1 - 0.92 * shrink))
+        km = 1 - ease((p - 0.85) / 0.3)
+        if km > 0 and size > 8:
+            a, b, kk = emotion_track(t, [(0, "sly"), (S0, "happy")])
+            img = M.render(a, b, kk, blink=0, voice=0.6 * km)
+            place_mascot(f, img, cx, cy, size, t, k=km, shadow=False, bbox=M.bbox)
+        lo_end = L3 - 0.1
+        kl = win(t, S0 + 0.95, lo_end, 0.45)
+        lsz = int(150 * (0.92 + 0.08 * kl))
+        logo(f, CX, CY - 40 - 20 * (1 - kl), lsz, kl, glow=22)
+        k2 = win(t, S0 + 1.25, lo_end - 0.05, 0.4)
+        text(f, "Нейросети изнутри — без хайпа и воды", CX, CY + 80 + 20 * (1 - k2), k2, LIGHT)
+        wa, _ = text_size("ИИ", "Unbounded-Black", lsz)
+        wb, lh = text_size("нсайд", "Unbounded-Black", lsz)
+        porog_footnote(f, t, CX + (wa + wb + lsz * 0.04) / 2, CY - 40 - lh / 2, win(t, PLATE, lo_end - 0.1, 0.35))
         return f
-    # глава 1: отдельная заставка-пауза, потом «кубик слева + колонка справа»
-    chapter_card(f, t, C["ch1"], *CHAPTER)
-    corner_label(f, t, C["b1"].s - 0.2, CHAPTER[0], f"{CHAPTER[1]}. {CHAPTER[2]}")
-    km = ease((t - (C["b1"].s - 0.3)) / 0.5)
-    mascot_frame(f, t, SPLIT_L, CY, 520, E3, km)
-    put_text(f, "Главный секрет", SPLIT_R, CY, "Unbounded-Black", 64, WHITE, win(t, C["b1"].s + 0.2, C["b2"].s - 0.1, 0.3), "mm")
-    kd = win(t, C["b2"].s, C["b3"].s - 0.1, 0.3)
-    if kd:
-        db_icon(f, SPLIT_R, CY - 35, kd, max(0, (t - (C["b2"].s + 2.4)) / 0.35))
-    kc = win(t, C["b3"].s, C["b4"].s - 0.1, 0.3)
-    if kc:
-        drawer(f, SPLIT_R, CY + 10, kc, max(0, (t - (C["b3"].s + 1.3)) / 0.4), max(0, (t - (C["b3"].e - 0.6)) / 0.35))
+    # глава 1: заставка с прогрессом квеста, потом блоки — то кубик, то полноэкранные фото
+    ch_end = C["b1"].s - 0.1
+    chapter_card(f, t, C["ch1"], ch_end, *CHAPTER, opened=0)
+    # кубик: въезжает слева; на фото-блоках уезжает влево и возвращается тем же путём
+    km = min(ease((t - (C["b1"].s - 0.2)) / 0.6), 1 - win(t, C["b2"].s - 0.3, C["b4"].s - 0.1, 0.5))
+    if km > 0:
+        mascot_frame(f, t, SPLIT_L - 200 * (1 - km), CY, 520, E3, km)
+    k = win(t, C["b1"].s + 0.2, C["b2"].s - 0.1, 0.3)
+    title(f, "Главный секрет", SPLIT_R, CY + 24 * (1 - k), k)
+    # «я не лезу в базу данных» — настоящая серверная
+    full_photo_scene(f, t, C["b2"], win(t, C["b2"].s, C["b3"].s - 0.1, 0.35), "База данных", C["b2"].s + 2.0)
+    # «нет шкафа с карточками» — настоящий библиотечный каталог
+    full_photo_scene(f, t, C["b3"], win(t, C["b3"].s, C["b4"].s - 0.1, 0.35), "Шкаф с карточками",
+                     C["b3"].e - 0.7, card=("Париж — столица Франции", C["b3"].s + 1.4))
     kg = win(t, C["b4"].s, END + 1, 0.3)
     if kg:
-        put_text(f, "Я делаю другое:", SPLIT_R, CY - 120, "Manrope-Bold", 44, MUTED, kg, "mm")
+        label(f, "Я делаю другое", SPLIT_R, CY - 130 + 24 * (1 - kg), kg, TEAL)
         kq = win(t, C["b5"].s, END + 1, 0.3)
         s = "Столица Франции –"
         tw, th = text_size(s, MONO, 72)
         x = SPLIT_R - (tw + 54) / 2
-        put_text(f, s, x, CY, MONO, 72, WHITE, kq, "lm")
+        put_text(f, s, x, CY + 24 * (1 - kq), MONO, 72, WHITE, kq, "lm")
         if (t * 2) % 2 < 1.2:
-            over(f, rrect((30, 84), 4, (34, 227, 196, 255)), int(x + tw + 24), CY - 42, kq)
-        put_text(f, "какое слово будет следующим?", SPLIT_R, CY + 120, "Manrope-Medium", 40, TEAL, kq, "mm")
+            over(f, rrect((30, 84), 4, (34, 227, 196, 255)), int(x + tw + 24), int(CY - 42 + 24 * (1 - kq)), kq)
+        text(f, "Какое слово будет следующим?", SPLIT_R, CY + 130 + 24 * (1 - kq), kq, TEAL)
+    chapter_hud(f, t, C["b1"].s - 0.1, CHAPTER[0], f"{CHAPTER[1]}. {CHAPTER[2]}", CH1_LEN)
     return f
 
 

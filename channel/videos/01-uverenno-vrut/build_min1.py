@@ -610,9 +610,10 @@ def porog_footnote(f, t, logo_right, logo_top, k):
         m = Image.new("L", (192, 192), 0)
         ImageDraw.Draw(m).ellipse([0, 0, 191, 191], fill=255)
         a.putalpha(m.resize((64, 64), Image.LANCZOS))
-        ring = Image.new("RGBA", (72, 72), (0, 0, 0, 0))
-        ImageDraw.Draw(ring).ellipse([1, 1, 70, 70], outline=RED + (255,), width=3)
-        ring.alpha_composite(a, (4, 4))
+        ring = Image.new("RGBA", (76 * 3, 76 * 3), (0, 0, 0, 0))      # чёрное полупрозрачное кольцо
+        ImageDraw.Draw(ring).ellipse([0, 0, 76 * 3 - 1, 76 * 3 - 1], fill=(0, 0, 0, 150))
+        ring = ring.resize((76, 76), Image.LANCZOS)
+        ring.alpha_composite(a, (6, 6))
         _AVA = np.asarray(ring, np.float32) / 255
     # звёздочка «вскакивает» у верхнего правого угла логотипа
     ks = min(k, ease((t - PLATE) / 0.25))
@@ -624,12 +625,12 @@ def porog_footnote(f, t, logo_right, logo_top, k):
     s1, s2 = "*ОТ СОЗДАТЕЛЕЙ КАНАЛА ", "ПОРОГ"
     w1, _ = text_size(s1, "Manrope-Bold", 34)
     w2, _ = text_size(s2, "Manrope-Bold", 34)
-    tw = 72 + 18 + w1 + w2
+    tw = 76 + 18 + w1 + w2
     x0 = CX - tw / 2
     y = H - 110 + 20 * (1 - kf)
-    over(f, _AVA, int(x0), int(y - 36), kf)
-    put_text(f, s1, x0 + 90, y, "Manrope-Bold", 34, LIGHT, kf, "lm")
-    put_text(f, s2, x0 + 90 + w1, y, "Manrope-Bold", 34, RED, kf, "lm")
+    over(f, _AVA, int(x0), int(y - 38), kf)
+    put_text(f, s1, x0 + 94, y, "Manrope-Bold", 34, LIGHT, kf, "lm")
+    put_text(f, s2, x0 + 94 + w1, y, "Manrope-Bold", 34, RED, kf, "lm")
 
 
 def full_photo_scene(f, t, cue, k, lbl, cross_at, card=None):

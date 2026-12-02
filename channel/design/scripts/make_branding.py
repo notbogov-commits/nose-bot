@@ -115,7 +115,7 @@ fp = font("Manrope Bold", 28)
 MS = 230  # маскот
 LOGO_A, LOGO_B = "ИИ", "-нсайд"
 lb = d.textbbox((0, 0), LOGO_A + LOGO_B, font=fl)
-sb = d.textbbox((0, 0), "Нейросети изнутри — без хайпа и без воды", font=fs)
+sb = d.textbbox((0, 0), "Нейросети изнутри — без хайпа и воды", font=fs)
 G1, G2 = 6, 24
 mascot_vis = int(MS * 0.80)  # видимая высота кубика внутри кадра маскота
 stack_h = mascot_vis + G1 + (lb[3] - lb[1]) + G2 + (sb[3] - sb[1])
@@ -141,7 +141,7 @@ y += (lb[3] - lb[1]) + G2
 
 # слоган
 sw = sb[2] - sb[0]
-d.text((CX - sw / 2 - sb[0], y - sb[1]), "Нейросети изнутри — без хайпа и без воды",
+d.text((CX - sw / 2 - sb[0], y - sb[1]), "Нейросети изнутри — без хайпа и воды",
        font=fs, fill=WHITE)
 bottom = y + (sb[3] - sb[1])
 

@@ -11,6 +11,7 @@ import json, os, subprocess, sys, hashlib, random
 from PIL import Image, ImageFilter, ImageEnhance, ImageDraw, ImageFont, ImageOps
 
 W, H, FPS = 1920, 1080, 30
+OUT_W, OUT_H = 2560, 1440        # upload resolution: YouTube gives 1440p the VP9 encode (much sharper)
 XF = 1.4                      # crossfade length
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONT_T = os.path.join(HERE, "Oswald.ttf")
@@ -347,11 +348,11 @@ def build(edl_path, outdir, final, only=None):
           f"[2:a]atrim=start={t0 % 260}:duration={tot},asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,volume={edl.get('music_vol', 0.32)}[mu];"
           f"[mu]afade=t=in:st=0:d=2,afade=t=out:st={max(0, tot - 4)}:d=4[mf];"
           f"[v][mf]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.95[a];"
-          f"[3:v]setpts=PTS-STARTPTS[du];[0:v][du]overlay=0:0:shortest=1,noise=c0s=7:c0f=t+u,"
+          f"[3:v]setpts=PTS-STARTPTS[du];[0:v][du]overlay=0:0:shortest=1,scale={OUT_W}:{OUT_H}:flags=lanczos,noise=c0s=7:c0f=t+u,"
           f"fade=in:st=0:d=1.0,fade=out:st={tot - 1.5:.2f}:d=1.5[vo]")
     run(["ffmpeg", "-v", "error", "-y", "-i", video, "-i", edl["audio"], "-stream_loop", "-1", "-i", edl["music"], "-stream_loop", "-1", "-i", DUST,
          "-filter_complex", fc, "-map", "[vo]", "-map", "[a]", "-t", f"{tot:.3f}",
-         "-c:v", "libx264", "-crf", "19", "-preset", "medium", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k",
+         "-c:v", "libx264", "-crf", "18", "-preset", "medium", "-tune", "grain", "-maxrate", "40M", "-bufsize", "80M", "-profile:v", "high", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "320k",
          "-movflags", "+faststart", final])
     print("done", final, f"{tot:.1f}s")
 

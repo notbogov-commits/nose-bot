@@ -601,36 +601,26 @@ _AVA = None
 
 
 def porog_footnote(f, t, logo_right, logo_top, k):
-    """Вишенка на торте: красная звёздочка у логотипа + сноска внизу кадра с аватаркой."""
+    """Вишенка на торте: «автограф» в правом нижнем углу — подпись и аватарка ПОРОГ.
+    Въезжает справа и тем же движением уезжает."""
     global _AVA
     if k <= 0:
         return
     if _AVA is None:
-        a = Image.open(ASSETS / "porog-avatar.png").convert("RGBA").resize((64, 64), Image.LANCZOS)
-        m = Image.new("L", (192, 192), 0)
-        ImageDraw.Draw(m).ellipse([0, 0, 191, 191], fill=255)
-        a.putalpha(m.resize((64, 64), Image.LANCZOS))
-        ring = Image.new("RGBA", (76 * 3, 76 * 3), (0, 0, 0, 0))      # чёрное полупрозрачное кольцо
-        ImageDraw.Draw(ring).ellipse([0, 0, 76 * 3 - 1, 76 * 3 - 1], fill=(0, 0, 0, 150))
-        ring = ring.resize((76, 76), Image.LANCZOS)
-        ring.alpha_composite(a, (6, 6))
-        _AVA = np.asarray(ring, np.float32) / 255
-    # звёздочка «вскакивает» у верхнего правого угла логотипа
-    ks = min(k, ease((t - PLATE) / 0.25))
-    sc = back_out(min(1, (t - PLATE) / 0.35), 3.0) if t < PLATE + 0.35 else 1.0
-    put_text(f, "*", logo_right + 14, logo_top + 10, "Unbounded-Black", max(8, int(96 * sc * (0.7 + 0.3 * k))), RED,
-             ks, "lm", glow=10)
-    # сноска внизу, как в договоре мелким шрифтом, только честно
-    kf = min(k, ease((t - PLATE - 0.3) / 0.4))
-    s1, s2 = "*ОТ СОЗДАТЕЛЕЙ КАНАЛА ", "ПОРОГ"
-    w1, _ = text_size(s1, "Manrope-Bold", 34)
-    w2, _ = text_size(s2, "Manrope-Bold", 34)
-    tw = 76 + 18 + w1 + w2
-    x0 = CX - tw / 2
-    y = H - 110 + 20 * (1 - kf)
-    over(f, _AVA, int(x0), int(y - 38), kf)
-    put_text(f, s1, x0 + 94, y, "Manrope-Bold", 34, LIGHT, kf, "lm")
-    put_text(f, s2, x0 + 94 + w1, y, "Manrope-Bold", 34, RED, kf, "lm")
+        S = 96 * 3
+        a = Image.open(ASSETS / "porog-avatar.png").convert("RGBA").resize((S - 36, S - 36), Image.LANCZOS)
+        m = Image.new("L", a.size, 0)
+        ImageDraw.Draw(m).ellipse([0, 0, a.size[0] - 1, a.size[1] - 1], fill=255)
+        a.putalpha(m)
+        ring = Image.new("RGBA", (S, S), (0, 0, 0, 0))                 # чёрное полупрозрачное кольцо
+        ImageDraw.Draw(ring).ellipse([0, 0, S - 1, S - 1], fill=(0, 0, 0, 150))
+        ring.alpha_composite(a, (18, 18))
+        _AVA = np.asarray(ring.resize((96, 96), Image.LANCZOS), np.float32) / 255
+    dx = 40 * (1 - k)
+    xr, yb = W - MARGIN + dx, H - 120
+    over(f, _AVA, int(xr - 96), yb - 48, k)
+    label(f, "От создателей", xr - 120, yb - 20, k, LIGHT, "rm")
+    put_text(f, "ПОРОГ", xr - 120, yb + 24, "Unbounded-Black", 40, RED, k, "rm")
 
 
 def full_photo_scene(f, t, cue, k, lbl, cross_at, card=None):

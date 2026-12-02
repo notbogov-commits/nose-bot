@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "lib"))
 from engine import *  # noqa
+import broll
 
 OUT = HERE / "render"
 OUT.mkdir(exist_ok=True)
@@ -391,6 +392,50 @@ def drawer(frame, cx, cy, k, card_k, cross):
 
 
 # ---------------------------------------------------------------- кадр
+# ---------------------------------------------------------------- живые фоны (Pexels, размыты и тонированы)
+BROLL_DIR = pathlib.Path("/tmp/claude-0/-home-user-nose-bot/dac26346-182f-5f4f-a242-22f76b8f7678/scratchpad/broll")
+BROLL_SRC = {  # стоки только как размытый фон: имя: (файл, с какой секунды, сколько секунд)
+    "particles": ("particles.mp4", 20, 60),
+}
+ASSETS = HERE / "assets"   # то, что «показываем», — фото с Викисклада (см. assets/CREDITS.md)
+BTRACK = [  # (источник, начало, конец, параметры); "wiki:файл" — фото
+    ("wiki:courthouse-sdny.jpg", C["h1"].s - 0.3, C["h3"].s + 0.3,
+     dict(blur=0.6, bright=0.62, sat=0.7, zoom=0.10, pan=(0.0, -0.04), focus=(0.5, 0.55))),
+    ("wiki:courthouse-sdny.jpg", C["h3"].s - 0.4, C["n1"].e + 1.4,       # то же здание, но размыто за чатом
+     dict(blur=5.0, bright=0.7, sat=0.75, zoom=0.12, pan=(0.05, 0.0), focus=(0.4, 0.4))),
+    ("particles", L2 - 0.4, C["b4"].s + 0.3, dict(blur=1.0, bright=0.55, speed=0.35, sat=0.8,
+                                                  tint=(0.45, 0.85, 1.0), zoom=0.0)),
+    ("wiki:paris-eiffel.jpg", C["b4"].s - 0.2, END + 1,
+     dict(blur=1.0, bright=0.5, sat=0.65, zoom=0.08, pan=(0.03, 0.0), focus=(0.5, 0.45))),
+]
+BROLL_CREDITS = [
+    "StefWithAnF – https://www.pexels.com/video/close-up-of-falling-glitters-in-liquid-3967095/",
+]
+
+
+def prepare_broll():
+    for name, (fn, st, du) in BROLL_SRC.items():
+        broll.prepare(name, BROLL_DIR / fn, st, du)
+
+
+def bg_at(t, net=False):
+    """Фон кадра: тёмная база + живое видео с плавными переходами (+ нейросеть поверх в сценах с кубиком)."""
+    f = np.zeros((H, W, 3), np.float32) + np.array(BG, np.float32) / 255
+    for name, a, b, prm in BTRACK:
+        k = win(t, a, b, 0.6)
+        if k > 0:
+            if name.startswith("wiki:"):
+                fr = broll.photo(ASSETS / name[5:], t - a, dur=b - a, **prm)
+            else:
+                fr = broll.frame(name, t - a, dur=b - a, **prm)
+            f = f * (1 - k) + np.maximum(fr, f) * k
+    f = f * broll.vignette()
+    if net:
+        n = background(net_only=True)
+        f = 1 - (1 - f) * (1 - n * 0.8)
+    return f
+
+
 CHAPTER = ("1", "Я не ищу ответ", "Я его дописываю")
 
 
@@ -421,8 +466,8 @@ def make_frame(t):
     """Сетка: центр кадра (CX, CY) или раскладка «маскот слева (SPLIT_L) + колонка справа (SPLIT_X..)»."""
     global STAMP_IMG
     if t < L2:
-        # хук: почти чёрный фон, только документ; всё по центру
-        f = np.zeros((H, W, 3), np.float32) + np.array(BG, np.float32) / 255 * 0.6
+        # хук: живой фон (здание суда / ноутбук), текст и документ по центру
+        f = bg_at(t)
         t1, t2, t3 = C["h1"].s, C["h2"].s, C["h3"].s
         up = ease((t - t2) / 0.6)
         put_text(f, "Нью-Йорк, весна 2023", CX, CY - 30 * (1 - up) - 110 * up, "Manrope-Bold",
@@ -445,7 +490,7 @@ def make_frame(t):
                 sh = int(14 * (1 - (t - STAMP) / 0.25) * math.sin(t * 90))
                 f = np.roll(f, sh, axis=1)
         return f
-    f = background().copy()
+    f = bg_at(t, net=True)
     if t < S0:
         # знакомство: кубик по центру с логотипом → раскладка «кубик + колонка»
         mv0 = C["i3"].s
@@ -531,6 +576,7 @@ def make_frame(t):
 
 if __name__ == "__main__":
     import time
+    prepare_broll()
     build_audio()
     ENV = envelope(OUT / "min1_voice.wav")
     if len(sys.argv) > 1 and sys.argv[1] == "stills":

@@ -1,4 +1,4 @@
-"""Пилот, первая минута (хук → знакомство → заставка → начало блока 1).
+"""Пилот, первая минута (хук → знакомство → заставка канала → заставка главы 1 → начало главы).
 
 Запуск: python3 build_min1.py  →  render/min1.mp4
 """
@@ -15,11 +15,42 @@ OUT = HERE / "render"
 OUT.mkdir(exist_ok=True)
 T = json.load(open(HERE / "audio" / "timings.json"))
 
-STING = 3.0                                     # заставка между знакомством и блоком 1
-L3 = T[3]["start"] + STING                     # 57.33: начало блока 1
-END = L3 + T[3]["duration"] + 1.6
-L2 = T[2]["start"]                              # 25.84: кубик в кадре
-S0 = T[3]["start"]                              # 54.33: заставка
+# ---------------------------------------------------------------- монтажный лист
+# Голос режется по естественным паузам на смысловые куски (линия, от, до — в секундах строки),
+# между кусками — воздух. Так зритель успевает понять каждую мысль.
+CLIPS = {
+    "h1": (0, 0.00, 2.09), "h2": (0, 2.09, 6.25), "h3": (0, 6.25, 10.05), "h4": (0, 10.05, 14.66),
+    "h5": (0, 14.66, 18.30), "h6": (0, 18.30, 23.12),
+    "n1": (1, 0.00, 2.72),
+    "i1": (2, 0.00, 3.37), "i2": (2, 3.37, 4.56), "i3": (2, 4.56, 8.56), "i4": (2, 8.56, 9.92),
+    "i5": (2, 9.92, 12.77), "i6": (2, 12.77, 14.49), "i7": (2, 14.49, 18.22), "i8": (2, 18.22, 19.37),
+    "i9": (2, 19.37, 22.52), "i10": (2, 22.52, 25.14), "i11": (2, 25.14, 28.50),
+    "b1": (3, 0.00, 3.74), "b2": (3, 3.74, 7.21), "b3": (3, 7.21, 11.83), "b4": (3, 11.83, 13.17),
+    "b5": (3, 13.17, 16.33),
+}
+SEQ = [0.3, "h1", 0.5, "h2", 0.6, "h3", 0.3, "h4", 0.8, "h5", 0.4, "h6", 1.0, "n1", 1.6,
+       "i1", 0.5, "i2", 0.6, "i3", 0.15, "i4", 1.3, ("plan", 1.4), "i5", 0.5, "i6", 0.5, "i7", 0.6,
+       "i8", 0.4, "i9", 0.9, "i10", 0.3, "i11", 0.8, ("sting", 3.0), ("ch1", 3.2),
+       "b1", 0.5, "b2", 0.6, "b3", 0.6, "b4", 0.25, "b5", 1.8]
+
+
+class Cue:
+    def __init__(self, s, e):
+        self.s, self.e = s, e
+
+
+C, PLACE, _t = {}, [], 0.0
+for it in SEQ:
+    if isinstance(it, (int, float)):
+        _t += it
+    elif isinstance(it, tuple):
+        C[it[0]] = Cue(_t, _t + it[1]); _t += it[1]
+    else:
+        ln, a, b = CLIPS[it]
+        C[it] = Cue(_t, _t + b - a); PLACE.append((it, ln, a, b, _t)); _t += b - a
+END = _t
+S0, L2, L3 = C["sting"].s, C["i1"].s, C["ch1"].s
+STING = C["sting"].e - C["sting"].s
 
 # ---------------------------------------------------------------- звук
 SR = 44100
@@ -40,13 +71,15 @@ def noise(dur, decay=30, vol=0.2, seed=0, lp=None):
 def build_audio():
     n = int(END * SR)
     voice = np.zeros(n)
-    for x in T[:4]:
-        start = x["start"] + (STING if x["index"] >= 3 else 0)
-        raw = subprocess.check_output(["ffmpeg", "-v", "error", "-i", x["file"], "-ac", "1", "-ar", str(SR),
+    for name, ln, a, b, at in PLACE:
+        raw = subprocess.check_output(["ffmpeg", "-v", "error", "-i", T[ln]["file"], "-ac", "1", "-ar", str(SR),
                                        "-f", "s16le", "-"], cwd=HERE)
-        a = np.frombuffer(raw, np.int16).astype(np.float32) / 32768
-        i = int(start * SR)
-        voice[i:i + len(a)] += a[:n - i]
+        x = np.frombuffer(raw, np.int16).astype(np.float32) / 32768
+        seg = x[int(a * SR):int(b * SR)].copy()
+        r = int(0.012 * SR)
+        seg[:r] *= np.linspace(0, 1, r); seg[-r:] *= np.linspace(1, 0, r)
+        i = int(at * SR)
+        voice[i:i + len(seg)] += seg[:n - i]
     sfx = np.zeros(n)
 
     def add(sig, at):
@@ -54,10 +87,11 @@ def build_audio():
         sfx[i:i + len(sig)] += sig[:max(0, n - i)]
 
     # гул под хуком
-    t = np.arange(int(23.3 * SR)) / SR
+    DR = STAMP + 0.05
+    t = np.arange(int(DR * SR)) / SR
     drone = (np.sin(2 * np.pi * 55 * t) * 0.5 + np.sin(2 * np.pi * 82.4 * t) * 0.3 +
              np.sin(2 * np.pi * 110.3 * t) * 0.12) * (0.75 + 0.25 * np.sin(2 * np.pi * t / 6))
-    env = np.minimum(1, t / 2.0) * np.minimum(1, (23.3 - t) / 0.05)
+    env = np.minimum(1, t / 2.0) * np.minimum(1, (DR - t) / 0.05)
     add(drone * env * 0.07, 0)
     # печать: щелчки клавиш
     for a, b, chars in TYPING:
@@ -86,11 +120,33 @@ def build_audio():
     add(wh, S0 - 0.1)
     for f, d in [(880, 0), (1318.5, 0.09), (1760, 0.18)]:
         add(tone(f, 1.6, 2.5, 0.07), S0 + 0.85 + d)
-    for at in [L3 + 4.4, L3 + 7.9]:
+    # заставка главы
+    add(tone(392, 2.2, 1.8, 0.09) + tone(587.3, 2.2, 2.0, 0.06), L3 + 0.15)
+    add(np.convolve(np.random.default_rng(3).standard_normal(int(0.9 * SR)), np.ones(25) / 25, "same")
+        * np.sin(np.linspace(0, np.pi, int(0.9 * SR))) ** 2 * 0.25, L3 - 0.3)
+    for at in [C["b2"].s + 0.6, C["b3"].s + 1.3]:
         add(tone(990, 0.15, 25, 0.07), at)
-    for at in [L3 + 6.0, L3 + 10.9]:
+    for at in [C["b2"].s + 2.4, C["b3"].e - 0.6]:
         add(noise(0.1, 35, 0.12, seed=77, lp=8) + tone(180, 0.1, 30, 0.2), at)
-    mix = voice * 1.0 + sfx
+    # музыка: с появления кубика, приглушается под голос и поднимается в паузах
+    mpath = HERE / "audio" / "music.mp3"
+    music = np.zeros(n)
+    if mpath.exists():
+        raw = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(mpath), "-ac", "1", "-ar", str(SR),
+                                       "-f", "s16le", "-"])
+        mtrk = np.frombuffer(raw, np.int16).astype(np.float32) / 32768
+        start = int((L2 - 0.6) * SR)
+        need = n - start
+        reps = int(np.ceil(need / len(mtrk))) + 1
+        music[start:] = np.tile(mtrk, reps)[:need]
+        hop = SR // 20
+        act = np.array([np.abs(voice[i:i + hop]).max() > 0.02 for i in range(0, n, hop)], np.float32)
+        act = np.convolve(act, np.ones(9) / 9, "same").clip(0, 1)           # ~0.45 с сглаживания
+        gain = 0.30 - 0.17 * np.repeat(act, hop)[:n]
+        fade_in = np.clip((np.arange(n) - start) / (1.5 * SR), 0, 1)
+        fade_out = np.clip((n - np.arange(n)) / (1.5 * SR), 0, 1)
+        music *= gain * fade_in * fade_out
+    mix = voice * 1.0 + sfx + music
     pcm = (np.clip(mix, -1, 1) * 32767).astype(np.int16)
     wav = OUT / "min1_mix_raw.wav"
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "s16le", "-ar", str(SR), "-ac", "1", "-i", "-",
@@ -105,16 +161,16 @@ def build_audio():
 CASES = ["Варгезе против «Чайна Саузерн»", "Шабун против «ЕгиптЭйр»", "Петерсен против «Иран Эйр»",
          "Мартинес против «Дельта Эйрлайнс»", "Наследники Дёрдена против «КЛМ»",
          "Миллер против «Юнайтед Эйрлайнс»"]
-MSGS = [  # (кто, текст, начало, конец печати)
-    ("user", "Найди судебную практику: иски к авиакомпаниям за травмы пассажиров.", 6.6, 9.4),
-    ("ai", "Вот подходящие дела:", 10.3, 10.9),
-    ("user", "Дело Варгезе реальное?", 16.75, 17.95),
-    ("ai", "Да, это реальное дело.", 18.5, 19.4),
-    ("ai2", "Его можно найти в авторитетных юридических базах.", 19.8, 21.6),
+MSGS = [  # (кто, текст, начало, конец печати) — привязано к кускам голоса
+    ("user", "Найди судебную практику: иски к авиакомпаниям за травмы пассажиров.", C["h3"].s + 0.3, C["h3"].e - 0.3),
+    ("ai", "Вот подходящие дела:", C["h4"].s + 0.2, C["h4"].s + 0.8),
+    ("user", "Дело Варгезе реальное?", C["h5"].s + 2.0, C["h5"].s + 3.2),
+    ("ai", "Да, это реальное дело.", C["h6"].s + 1.4, C["h6"].s + 2.3),
+    ("ai2", "Его можно найти в авторитетных юридических базах.", C["h6"].s + 2.7, C["h6"].s + 4.5),
 ]
-CASE_T = [10.95 + i * 0.58 for i in range(6)]
-STAMP = 23.25
-TYPING = [(a, b, len(s)) for _, s, a, b in MSGS]
+CASE_T = [C["h4"].s + 0.9 + i * 0.55 for i in range(6)]
+STAMP = C["n1"].s + 0.05
+TYPING = [(a, b, len(s_)) for _, s_, a, b in MSGS]
 
 CW, CH = 1160, 860
 CX0, CY0 = (W - CW) // 2, (H - CH) // 2
@@ -254,16 +310,15 @@ def emotion_track(t, track):
     return prev, cur, min(1, (t - since) / 0.35)
 
 
-E2 = [(0, "surprised"), (L2 + 1.9, "guilty"), (L2 + 5.0, "neutral"), (L2 + 6.6, "sly"),
-      (L2 + 10.1, "neutral"), (L2 + 12.9, "determined"), (L2 + 15.2, "sly"), (L2 + 18.4, "surprised"),
-      (L2 + 19.6, "guilty"), (L2 + 21.6, "happy"), (L2 + 22.7, "think"), (L2 + 25.3, "sly")]
-E3 = [(0, "neutral"), (L3 + 3.9, "neutral"), (L3 + 7.3, "think"), (L3 + 11.9, "determined"),
-      (L3 + 13.0, "think")]
+E2 = [(0, "surprised"), (C["i1"].s + 1.9, "guilty"), (C["i2"].e, "neutral"), (C["i3"].s + 1.0, "sly"),
+      (C["i5"].s, "neutral"), (C["i6"].s, "determined"), (C["i7"].s, "sly"), (C["i8"].s, "surprised"),
+      (C["i9"].s, "guilty"), (C["i9"].s + 2.1, "happy"), (C["i10"].s, "think"), (C["i11"].s, "sly")]
+E3 = [(0, "neutral"), (C["b3"].s, "think"), (C["b4"].s, "determined"), (C["b5"].s, "think")]
 
-LIST = [("почему мы врём", L2 + 10.13), ("ловлю на этом себя", L2 + 12.89),
-        ("5 приёмов, как нас поймать", L2 + 15.2)]
-LIST_T = [x[1] for x in LIST] + [L2 + 18.4]
-PUNCH = L2 + 8.74
+LIST = [("почему мы врём", C["i5"].s), ("ловлю на этом себя", C["i6"].s),
+        ("5 приёмов, как нас поймать", C["i7"].s)]
+LIST_T = [x[1] for x in LIST] + [C["i8"].s, C["plan"].s]
+PUNCH = C["i4"].s
 
 
 def mascot_frame(frame, t, cx, cy, size, track, k=1.0, appear=None):
@@ -335,74 +390,104 @@ def drawer(frame, cx, cy, k, card_k, cross):
 
 
 # ---------------------------------------------------------------- кадр
+CHAPTER = ("1", "Я не ищу ответ", "Я его дописываю")
+
+
+def chapter_card(f, t, cue, num, line1, line2):
+    """Отдельная пауза-заставка главы: номер, название, тонкая линия. Всё по центру."""
+    k = win(t, cue.s + 0.05, cue.e, 0.4)
+    if not k:
+        return
+    p = ease_out((t - cue.s) / 0.8)
+    put_text(f, f"ГЛАВА {num}", CX, CY - 150, "Manrope-Bold", 36, TEAL, k, "mm")
+    lw = int(160 * p)
+    over(f, rrect((max(lw, 2), 4), 2, (34, 227, 196, 255)), CX - lw // 2, CY - 108, k)
+    put_text(f, line1, CX, CY - 20, "Unbounded-Black", 80, WHITE, k * ease((t - cue.s - 0.25) / 0.4), "mm")
+    put_text(f, line2, CX, CY + 90, "Unbounded-Black", 80, TEAL, k * ease((t - cue.s - 0.7) / 0.4), "mm", glow=10)
+
+
+def corner_label(f, t, since, num, title):
+    """Постоянная метка главы в левом верхнем углу (по полю сетки)."""
+    k = ease((t - since) / 0.5)
+    if k <= 0:
+        return
+    over(f, rrect((56, 56), 28, (34, 227, 196, 255)), MARGIN, 64, k)
+    put_text(f, num, MARGIN + 28, 92, "Unbounded-Black", 26, BG, k, "mm")
+    put_text(f, title, MARGIN + 76, 92, "Manrope-Bold", 30, (200, 208, 222), k, "lm")
+
+
 def make_frame(t):
     """Сетка: центр кадра (CX, CY) или раскладка «маскот слева (SPLIT_L) + колонка справа (SPLIT_X..)»."""
     global STAMP_IMG
     if t < L2:
         # хук: почти чёрный фон, только документ; всё по центру
         f = np.zeros((H, W, 3), np.float32) + np.array(BG, np.float32) / 255 * 0.6
-        up = ease(max(0, t - 2.0) / 0.6)
+        t1, t2, t3 = C["h1"].s, C["h2"].s, C["h3"].s
+        up = ease((t - t2) / 0.6)
         put_text(f, "Нью-Йорк, весна 2023", CX, CY - 30 * (1 - up) - 110 * up, "Manrope-Bold",
-                 int(50 - 14 * up), MUTED, win(t, 0.1, 6.2, 0.6), "mm")
-        kn = win(t, 2.3, 6.3, 0.5)
+                 int(50 - 14 * up), MUTED, win(t, t1, t3 - 0.1, 0.5), "mm")
+        kn = win(t, t2 + 0.1, t3 - 0.1, 0.45)
         put_text(f, "Стивен Шварц", CX, CY, "Unbounded-Black", 92, WHITE, kn, "mm")
         put_text(f, "адвокат · готовит документ для федерального суда", CX, CY + 95, "Manrope-Medium", 38,
                  (190, 198, 214), kn, "mm")
-        if t >= 6.3:
-            kc = ease_out((t - 6.3) / 0.5)
-            dim = 1 - 0.55 * ease(max(0, t - 24.9) / 0.5)
-            over(f, chat(t), CX0, int(CY0 + (1 - kc) * 60), kc * dim)
+        if t >= t3:
+            kc = ease_out((t - t3) / 0.5)
+            out = 1 - ease((t - (C["n1"].e + 0.9)) / 0.6)            # уходим в чёрное перед кубиком
+            over(f, chat(t), CX0, int(CY0 + (1 - kc) * 60), kc * out * (1 - 0.45 * ease((t - C["n1"].e) / 0.4)))
             if t >= STAMP:
                 if STAMP_IMG is None:
                     STAMP_IMG = stamp_layer()
                 s = 1 + 0.6 * (1 - ease_out((t - STAMP) / 0.18))
                 im = STAMP_IMG if s == 1 else cv2.resize(STAMP_IMG, None, fx=s, fy=s, interpolation=cv2.INTER_LINEAR)
-                over(f, im, int(CX - im.shape[1] / 2), int(CY - im.shape[0] / 2), min(1, (t - STAMP) / 0.08))
+                over(f, im, int(CX - im.shape[1] / 2), int(CY - im.shape[0] / 2), min(1, (t - STAMP) / 0.08) * out)
             if STAMP <= t < STAMP + 0.25:
                 sh = int(14 * (1 - (t - STAMP) / 0.25) * math.sin(t * 90))
                 f = np.roll(f, sh, axis=1)
         return f
     f = background().copy()
     if t < S0:
-        # знакомство: сначала кубик по центру с логотипом, потом раскладка «кубик + колонка»
-        move = ease((t - (L2 + 4.6)) / 0.8)
+        # знакомство: кубик по центру с логотипом → раскладка «кубик + колонка»
+        mv0 = C["i3"].s
+        move = ease((t - mv0) / 0.8)
         cx = CX + (SPLIT_L - CX) * move
         cy = (CY - 70) + 70 * move
         size = int(600 - 80 * move)
         fade_out = 1 - ease((t - (S0 - 0.3)) / 0.3)
         mascot_frame(f, t, cx, cy, size, E2, fade_out, appear=L2 - 0.05)
-        logo(f, CX, CY + 300, 76, win(t, L2 + 0.6, L2 + 4.4, 0.3))
+        logo(f, CX, CY + 300, 76, win(t, C["i1"].s + 0.6, mv0 - 0.1, 0.3))
         put_text(f, "и я тоже нейросеть", CX, CY + 370, "Manrope-Bold", 34, MUTED,
-                 win(t, L2 + 1.9, L2 + 4.4, 0.3), "mm")
-        # «сдам своих»: колонка справа, по центру по вертикали
-        kp = win(t, PUNCH, L2 + 9.95, 0.12)
+                 win(t, C["i1"].s + 1.9, mv0 - 0.1, 0.3), "mm")
+        # «сдам своих»: держим всю паузу после фразы
+        kp = win(t, PUNCH, C["plan"].s - 0.1, 0.15)
         if kp:
             sc = back_out((t - PUNCH) / 0.3, 2.5)
             put_text(f, "СДАМ СВОИХ", SPLIT_X, CY, "Unbounded-Black", int(94 * sc), YELLOW, kp, "lm", glow=16)
-        # план ролика: три строки, блок отцентрован по CY
-        rows_end = L2 + 22.5
+        # план ролика: заголовок в паузе, затем пункты по одному
+        rows_end = C["i10"].s - 0.2
+        kh = win(t, C["plan"].s, rows_end, 0.35)
+        put_text(f, "В ЭТОМ РОЛИКЕ", SPLIT_X, CY - 230, "Manrope-Bold", 34, TEAL, kh, "lm")
         step = 130
         for i, (txt, at) in enumerate(LIST):
             k = win(t, at, rows_end, 0.3)
             if not k:
                 continue
-            y = CY + (i - 1) * step
+            y = CY - 100 + i * step
             dx = 30 * (1 - ease_out((t - at) / 0.4))
             over(f, rrect((72, 72), 36, (34, 227, 196, 255)), int(SPLIT_X + dx), int(y - 36), k)
             put_text(f, str(i + 1), SPLIT_X + dx + 36, y, "Unbounded-Black", 34, BG, k, "mm")
             put_text(f, txt, SPLIT_X + dx + 108, y, "Manrope-Bold", 50, WHITE, k, "lm")
-        kx = win(t, L2 + 18.4, rows_end, 0.2)
-        put_text(f, "…включая меня", SPLIT_X + 108, CY + step + 62, "Manrope-Bold", 40, YELLOW, kx, "lm")
-        # продолжение истории Шварца: карточка во всю ширину колонки
-        kg = win(t, L2 + 22.75, S0 - 0.2, 0.4)
+        kx = win(t, C["i8"].s, rows_end, 0.2)
+        put_text(f, "…включая меня", SPLIT_X + 108, CY - 100 + 2 * step + 62, "Manrope-Bold", 40, YELLOW, kx, "lm")
+        # продолжение истории Шварца
+        kg = win(t, C["i10"].s + 0.1, S0 - 0.2, 0.4)
         if kg:
             over(f, rrect((SPLIT_W, 120), 22, (24, 30, 48, 235), (70, 84, 116, 255), 2), SPLIT_X, CY - 60, kg)
             put_text(f, "Дело Варгезе реальное?", SPLIT_X + 40, CY, MONO, 36, WHITE, kg, "lm")
             put_text(f, "чем всё закончилось – дальше в ролике", SPLIT_X, CY + 110, "Manrope-Medium", 34, MUTED,
-                     win(t, L2 + 25.3, S0 - 0.2, 0.3), "lm")
+                     win(t, C["i11"].s, S0 - 0.2, 0.3), "lm")
         return f
     if t < L3:
-        # заставка: ныряем в сеть, логотип по центру
+        # заставка канала: ныряем в сеть, логотип по центру
         p = (t - S0) / STING
         z = 1 + 0.9 * ease(p)
         crop = f[int(H / 2 - H / 2 / z):int(H / 2 + H / 2 / z), int(W / 2 - W / 2 / z):int(W / 2 + W / 2 / z)]
@@ -417,23 +502,22 @@ def make_frame(t):
         put_text(f, "Нейросети изнутри – без хайпа и воды", CX, CY + 80, "Manrope-Bold", 40, (200, 208, 222),
                  win(t, S0 + 1.1, L3 - 0.15, 0.35), "mm")
         return f
-    # блок 1: заголовок главы по центру, затем «кубик слева + колонка справа»
-    kt = win(t, L3 + 0.1, L3 + 3.6, 0.35)
-    put_text(f, "ГЛАВА 1", CX, CY - 110, "Manrope-Bold", 34, TEAL, kt, "mm")
-    put_text(f, "Я не ищу ответ.", CX, CY - 20, "Unbounded-Black", 76, WHITE, kt, "mm")
-    put_text(f, "Я его дописываю", CX, CY + 80, "Unbounded-Black", 76, TEAL, kt, "mm", glow=10)
-    km = ease((t - (L3 + 3.3)) / 0.5)
+    # глава 1: отдельная заставка-пауза, потом «кубик слева + колонка справа»
+    chapter_card(f, t, C["ch1"], *CHAPTER)
+    corner_label(f, t, C["b1"].s - 0.2, CHAPTER[0], f"{CHAPTER[1]}. {CHAPTER[2]}")
+    km = ease((t - (C["b1"].s - 0.3)) / 0.5)
     mascot_frame(f, t, SPLIT_L, CY, 520, E3, km)
-    kd = win(t, L3 + 3.96, L3 + 7.2, 0.3)
+    put_text(f, "Главный секрет", SPLIT_R, CY, "Unbounded-Black", 64, WHITE, win(t, C["b1"].s + 0.2, C["b2"].s - 0.1, 0.3), "mm")
+    kd = win(t, C["b2"].s, C["b3"].s - 0.1, 0.3)
     if kd:
-        db_icon(f, SPLIT_R, CY - 35, kd, max(0, (t - (L3 + 6.0)) / 0.35))
-    kc = win(t, L3 + 7.34, L3 + 11.8, 0.3)
+        db_icon(f, SPLIT_R, CY - 35, kd, max(0, (t - (C["b2"].s + 2.4)) / 0.35))
+    kc = win(t, C["b3"].s, C["b4"].s - 0.1, 0.3)
     if kc:
-        drawer(f, SPLIT_R, CY + 10, kc, max(0, (t - (L3 + 8.6)) / 0.4), max(0, (t - (L3 + 10.9)) / 0.35))
-    kg = win(t, L3 + 11.99, END + 1, 0.3)
+        drawer(f, SPLIT_R, CY + 10, kc, max(0, (t - (C["b3"].s + 1.3)) / 0.4), max(0, (t - (C["b3"].e - 0.6)) / 0.35))
+    kg = win(t, C["b4"].s, END + 1, 0.3)
     if kg:
         put_text(f, "Я делаю другое:", SPLIT_R, CY - 120, "Manrope-Bold", 44, MUTED, kg, "mm")
-        kq = win(t, L3 + 12.99, END + 1, 0.3)
+        kq = win(t, C["b5"].s, END + 1, 0.3)
         s = "Столица Франции –"
         tw, th = text_size(s, MONO, 72)
         x = SPLIT_R - (tw + 54) / 2

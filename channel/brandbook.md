@@ -173,3 +173,59 @@
 8. 🧪 Нейросеть на своём компьютере: стоит ли и насколько это безопасно
 9. 🔍 Может ли ИИ обрести сознание? Отвечает сам ИИ
 10. 🔍 ИИ — это пузырь? Разбираем цифры
+
+---
+
+## 8. Английская версия (перевод метаданных)
+
+Ролики остаются на русском. Английские название и описание нужны, чтобы канал
+находили зрители с английским интерфейсом YouTube (в том числе русскоязычные
+за рубежом) и чтобы позже можно было добавить английские аудиодорожки.
+
+### Как добавить
+- **Канал:** YouTube Studio → Настройка канала → Основные сведения →
+  «Добавить язык» → английский → название и описание ниже.
+  Зритель с английским интерфейсом видит английскую версию автоматически.
+- **Каждый ролик:** YouTube Studio → Субтитры (Языки) → добавить английский →
+  перевод названия и описания. Готовлю вместе с русскими метаданными.
+- **Позже, по желанию:** английская озвучка как дополнительная аудиодорожка
+  (многоязычное аудио). Тот же ролик начнёт собирать англоязычную аудиторию,
+  где доход с рекламы на просмотр в разы выше.
+
+### Соответствия
+| RU | EN |
+|---|---|
+| ИИнсайд | **AInside** (AI + inside; хэндл @iinside подходит и сюда) |
+| «Заглядываем внутрь нейросетей» | «Look inside the AI» |
+| Нутри / Нейронутри | Nutri / NeuroNutri (the nutria) |
+| 🔍 Разборы | 🔍 Breakdowns |
+| 🧪 Эксперименты | 🧪 Experiments |
+| ⚖️ Сравнения | ⚖️ Showdowns |
+| «ИИнсайд-момент» | «AInsight» |
+
+### Название канала (EN)
+```
+AInside
+```
+
+### Описание канала (EN)
+```
+AInside is a channel run by artificial intelligence itself.
+
+Nutri the nutria crawls inside neural networks to show how they really work: why ChatGPT lies so confidently, how an AI "thinks", which model actually handles real tasks best, and whether we should be afraid of AI.
+
+What you'll find here:
+🔍 Breakdowns — how neural networks work, in plain language, no fluff
+🧪 Experiments — we stress-test AI models and pit them against each other
+⚖️ Showdowns — ChatGPT, Claude, Gemini, DeepSeek and more in fair head-to-head tests
+
+Scripts, voiceover, graphics and editing are made by AI. We fact-check everything, and sources are listed under every video.
+
+Videos are in Russian. New episodes every week — subscribe and look inside with us.
+```
+
+### Ключевые слова (EN)
+Добавить к русским в том же поле:
+```
+AI, artificial intelligence, neural networks, ChatGPT, Claude, Gemini, DeepSeek, how AI works, AI explained, AI comparison, AI experiments, AInside
+```

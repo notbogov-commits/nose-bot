@@ -129,7 +129,8 @@ def build_audio():
     for at in [C["b2"].s + 2.4, C["b3"].e - 0.6]:
         add(noise(0.1, 35, 0.12, seed=77, lp=8) + tone(180, 0.1, 30, 0.2), at)
     # музыка: с появления кубика, приглушается под голос и поднимается в паузах
-    mpath = HERE / "audio" / "music.mp3"
+    import os
+    mpath = pathlib.Path(os.environ.get("MUSIC", HERE / "audio" / "music.mp3"))
     music = np.zeros(n)
     if mpath.exists():
         raw = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(mpath), "-ac", "1", "-ar", str(SR),

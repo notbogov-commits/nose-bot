@@ -85,76 +85,84 @@ av = ImageChops.add(av, radial(A, A, A // 2, int(A * 0.525), int(A * 0.41), TEAL
 screen(av, mascot_sq.resize((A, A), Image.LANCZOS), (0, 0))
 av.save(OUT / "avatar-2000.jpg", quality=95)
 
-# ---------------- Шапка 2560x1440 (симметричная) ----------------
+# ---------------- Шапка 2560x1440 ----------------
+# Зоны по шаблону YouTube (PSD): ТВ 2560x1440, ПК 2560x423,
+# планшет 1855x423, безопасная зона (ПК и телефон) 1546x423 — всё по центру.
 W, H = 2560, 1440
-SAFE = (507, 508, 2053, 931)  # 1546x423: видно на всех устройствах
-CX = W // 2
+SAFE = (507, 508, 2053, 931)
+CX, CY = W // 2, (SAFE[1] + SAFE[3]) // 2
+TAGLINE = "Нейросети изнутри — без хайпа и воды"
+LOGO_A, LOGO_B = "ИИ", "нсайд"
 
-# фон: левая половина сети + её зеркало = идеальная симметрия
-half = network(W // 2, H, 85, 42, 0.55, 2, 1, xmax=W // 2 - 60)  # без точек на оси зеркала
+# фон: глубокий синий + едва заметная симметричная сеть по краям
+half = network(W // 2, H, 60, 42, 0.30, 2, 1, xmax=W // 2 - 80)
 net = Image.new("RGB", (W, H))
 net.paste(half, (0, 0))
 net.paste(half.transpose(Image.FLIP_LEFT_RIGHT), (W // 2, 0))
+calm = Image.new("L", (W, H), 0)  # центр полностью чистый
+ImageDraw.Draw(calm).rounded_rectangle([SAFE[0] - 40, SAFE[1] - 120, SAFE[2] + 40, SAFE[3] + 120],
+                                       260, fill=255)
+calm = calm.filter(ImageFilter.GaussianBlur(160))
+net = Image.composite(Image.new("RGB", (W, H)), net, calm)
 bn = ImageChops.add(Image.new("RGB", (W, H), BG), net)
+bn = ImageChops.add(bn, radial(W, H, CX, CY, 700, VIOLET, 0.06))
 
-# спокойная зона под текстом
-calm = Image.new("L", (W, H), 0)
-ImageDraw.Draw(calm).rounded_rectangle(
-    [SAFE[0] - 60, SAFE[1] - 70, SAFE[2] + 60, SAFE[3] + 70], 220, fill=200)
-calm = calm.filter(ImageFilter.GaussianBlur(110))
-bn = Image.composite(Image.new("RGB", (W, H), BG), bn, calm)
-bn = ImageChops.add(bn, radial(W, H, CX, 560, 300, TEAL, 0.16))
-bn = ImageChops.add(bn, radial(W, H, CX, 760, 620, VIOLET, 0.07))
-
+# элементы
 d = ImageDraw.Draw(bn)
-fl = font("Unbounded Black", 132)
-fs = font("Manrope Bold", 40)
-fp = font("Manrope Bold", 28)
-
-# размеры элементов стопки
-MS = 230  # маскот
-LOGO_A, LOGO_B = "ИИ", "-нсайд"
+fl = font("Unbounded Black", 168)
+fs = font("Manrope Bold", 46)
 lb = d.textbbox((0, 0), LOGO_A + LOGO_B, font=fl)
-sb = d.textbbox((0, 0), "Нейросети изнутри — без хайпа и воды", font=fs)
-G1, G2 = 6, 24
-mascot_vis = int(MS * 0.80)  # видимая высота кубика внутри кадра маскота
-stack_h = mascot_vis + G1 + (lb[3] - lb[1]) + G2 + (sb[3] - sb[1])
-y = (SAFE[1] + SAFE[3]) // 2 - stack_h // 2
+sb = d.textbbox((0, 0), TAGLINE, font=fs)
+logo_w, logo_h = lb[2] - lb[0], lb[3] - lb[1]
+tag_w, tag_h = sb[2] - sb[0], sb[3] - sb[1]
+GAP_T = 34                      # между названием и слоганом
+text_w = max(logo_w, tag_w)
+text_h = logo_h + GAP_T + tag_h
 
-# маскот по центру
+# маскот: точные границы видимой части, чтобы центрировать по факту, а не по кадру
+MS = 360
 m = clean(mascot_sq).resize((MS, MS), Image.LANCZOS)
-screen(bn, m, (CX - MS // 2, y - int(MS * 0.08)))
-y += mascot_vis + G1
+mb = m.convert("L").point(lambda v: 255 if v > 40 else 0).getbbox()
+m_w, m_h = mb[2] - mb[0], mb[3] - mb[1]
+GAP_M = 70                      # между маскотом и текстом
 
-# логотип: «ИИ» бирюзовые со свечением, «нсайд» белые
+group_w = m_w + GAP_M + text_w
+gx = CX - group_w // 2          # группа по центру по горизонтали
+
+# свечение за маскотом
+mcx = gx + m_w // 2
+bn = ImageChops.add(bn, radial(W, H, mcx, CY, 260, TEAL, 0.16))
+screen(bn, m, (gx - mb[0], CY - m_h // 2 - mb[1]))
+
+# текстовый блок по центру по вертикали
+tx = gx + m_w + GAP_M
+ty = CY - text_h // 2
+lx, ly = tx - lb[0], ty - lb[1]
 ii_w = d.textlength(LOGO_A, font=fl)
-logo_w = lb[2] - lb[0]
-lx = CX - logo_w / 2 - lb[0]
-ly = y - lb[1]
 glow = Image.new("RGB", (W, H))
-ImageDraw.Draw(glow).text((lx, ly), "ИИ", font=fl, fill=TEAL)
-bn = ImageChops.add(bn, glow.filter(ImageFilter.GaussianBlur(16)).point(lambda v: int(v * 0.8)))
+ImageDraw.Draw(glow).text((lx, ly), LOGO_A, font=fl, fill=TEAL)
+bn = ImageChops.add(bn, glow.filter(ImageFilter.GaussianBlur(18)).point(lambda v: int(v * 0.7)))
 d = ImageDraw.Draw(bn)
-d.text((lx, ly), "ИИ", font=fl, fill=TEAL)
+d.text((lx, ly), LOGO_A, font=fl, fill=TEAL)
 d.text((lx + ii_w, ly), LOGO_B, font=fl, fill=WHITE)
-y += (lb[3] - lb[1]) + G2
-
-# слоган
-sw = sb[2] - sb[0]
-d.text((CX - sw / 2 - sb[0], y - sb[1]), "Нейросети изнутри — без хайпа и воды",
-       font=fs, fill=WHITE)
-bottom = y + (sb[3] - sb[1])
+d.text((tx - sb[0], ty + logo_h + GAP_T - sb[1]), TAGLINE, font=fs, fill=(200, 208, 222))
 
 bn.save(OUT / "banner-2560x1440.jpg", quality=95)
 
-# проверки
-top = (SAFE[1] + SAFE[3]) // 2 - stack_h // 2
-assert top >= SAFE[1] and bottom <= SAFE[3], (top, bottom)
-assert lx + lb[0] >= SAFE[0] and lx + lb[2] <= SAFE[2]
-print(f"стопка: y {top}..{bottom} (зона {SAFE[1]}..{SAFE[3]}), логотип {int(logo_w)}px")
+# проверки: всё внутри безопасной зоны и с полями
+left, right = gx, gx + group_w
+top = min(CY - m_h // 2, ty)
+bottom = max(CY + m_h // 2, ty + text_h)
+assert SAFE[0] < left and right < SAFE[2] and SAFE[1] < top and bottom < SAFE[3]
+print(f"группа x {left}..{right} (поля {left - SAFE[0]} / {SAFE[2] - right}), "
+      f"y {top}..{bottom} (поля {top - SAFE[1]} / {SAFE[3] - bottom})")
 
-# превью для проверки (не загружать на YouTube)
+# превью для проверки (на YouTube не загружать)
 PRE = ROOT / "previews"
 PRE.mkdir(exist_ok=True)
 bn.crop(SAFE).save(PRE / "banner-on-phone.jpg", quality=88)
 bn.crop((0, SAFE[1], W, SAFE[3])).save(PRE / "banner-on-desktop.jpg", quality=88)
+tpl = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else None
+if tpl and tpl.exists():  # наложение шаблона зон из PSD
+    t = Image.open(tpl).convert("RGB").resize((W, H))
+    Image.blend(bn, t, 0.45).save(PRE / "banner-with-zones.jpg", quality=85)

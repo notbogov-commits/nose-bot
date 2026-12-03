@@ -15,6 +15,7 @@ card_emotion: sly     # happy | neutral | sly | surprised
 card_color: cold      # cold | warm
 card_label: Новость
 image: путь/к/своей/картинке.jpg   # вместо карточки, необязательно
+pin: yes              # закрепить пост, необязательно
 ---
 Текст поста в HTML-разметке Telegram (<b>, <i>, <a href="">).
 
@@ -157,6 +158,12 @@ def main():
             else:
                 result = send(token, chat, meta, body, dry)
                 sent += 1
+                if meta.get("pin") == "yes" and not dry:
+                    try:
+                        api(token, "pinChatMessage", {"chat_id": chat, "message_id": result,
+                                                      "disable_notification": True})
+                    except Exception as e:
+                        print(f"не закрепил {name}: {e}")
         except Exception as e:  # пост с ошибкой остаётся в очереди, остальные идут дальше
             print(f"ОШИБКА {name}: {e}")
             continue

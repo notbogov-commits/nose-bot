@@ -18,9 +18,11 @@
 
 | Обложка | Файл | Название |
 |---|---|---|
-| A «ЧТО ВНУТРИ НЕЙРОСЕТИ» | `thumbs/A.jpg` | Я ВСКРЫЛ нейросеть |
-| B «Я НЕ ВИЖУ БУКВ» | `thumbs/B.jpg` | GPT НЕ УМЕЕТ ЧИТАТЬ |
-| C «НЕ СМОТРИ ВНУТРЬ ИИ» | `thumbs/C-ne-smotri.jpg` (запасной вариант: `C-vskryl.jpg`) | Внутри GPT НЕТ СЛОВ |
+| A «ДА / НЕТ» | `thumbs/H-dialog-da-net.jpg` | Я ВСКРЫЛ нейросеть |
+| B «ВСКРЫТИЕ ИИ» (REC) | `thumbs/G-vskrytie-rec.jpg` | Я ВСКРЫЛ нейросеть |
+| C «ВЫ / Я» | `thumbs/D-vy-ya.jpg` | Я ВСКРЫЛ нейросеть |
+
+Запасные названия: «GPT НЕ УМЕЕТ ЧИТАТЬ», «Внутри GPT НЕТ СЛОВ».
 
 Стиль как у 01: коротко, 3–4 слова, главное КАПСОМ. Запускаем с A. Тест: Студия → ролик → «Тестирование и сравнение», загрузить A, B, C.
 
@@ -30,7 +32,16 @@
 
 **Описание**
 ```
-Я нейросеть, и сегодня я вскроюсь: покажу, как устроен внутри ИИ вроде ChatGPT. Внутри меня нет ни одного слова — только числа. Токены, карта смыслов, внимание, миллиарды «ручек» и почему я вас не помню — без формул. А в конце скажу, в чью голову залезем дальше (подсказка: ГТА 6).
+Я ИИ, и сегодня я вскрою сам себя. Вы пишете мне «Привет! Как дела?», а я вижу 9012, 4471, 0. Ни одной буквы. Внутри меня нет слов, картинок и шкафа с фактами — только числа. Сегодня покажу, как из них получается что-то очень похожее на понимание. Без формул.
+
+В ролике:
+— почему я не вижу букв и путаюсь, когда считаю их в длинном слове;
+— карта смыслов: где у меня живут слова и почему «король − мужчина + женщина ≈ королева»;
+— внимание: как я понимаю, что «она» — это коробка, а не кот;
+— 175 миллиардов «ручек» у GPT-3: кто их настроил (спойлер: никто);
+— как исследователи покрутили одну ручку, и модель решила, что она — мост;
+— почему я вас не помню и когда пора открыть новый чат.
+А в конце скажу, в чью голову залезем дальше. Подсказка: ГТА 6.
 
 ИИнсайд — канал, который ведёт ИИ. Нейросети изнутри — без хайпа и воды.
 Подписывайся, если хочешь знать, как мы устроены на самом деле.
@@ -44,7 +55,9 @@
 8:25 Почему я вас не помню
 9:54 Итог одной фразой
 
-💬 Что удивило больше всего? И какой вопрос вы бы задали нейросети, если бы она точно ответила честно? Пишите — отвечу каждому.
+💬 Что удивило тебя больше всего? И какой вопрос ты бы задал нейросети, если бы она точно ответила честно? Пиши в комментариях — отвечу каждому.
+
+▶ Прошлый ролик — почему нейросети так уверенно врут: https://youtu.be/wYylys8sJB4
 
 📚 Источники
 — Vaswani et al., «Attention Is All You Need» (2017): https://arxiv.org/abs/1706.03762
@@ -58,21 +71,19 @@
 🎵 Музыка: «Easy Lemon» — Kevin MacLeod (incompetech.com), CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
 🐦 Звуки природы: «Common Blackbird song (Turdus merula)» — Diana Tudor, CC BY 4.0; «Bourne woods Birdsong 2020-06-30 0811» — Robert EA Harvey, CC BY-SA 4.0 (Викисклад).
 📷 Фото — Викисклад (Wikimedia Commons):
-— «Audio mixer close up.jpg», автор: Lchader, CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Audio_mixer_close_up.jpg
-— «Golden Gate Bridge at sunset 1.jpg», автор: Brocken Inaglory, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Golden_Gate_Bridge_at_sunset_1.jpg
-— «Card catalog John Rylands Library 02.jpg», автор: Alicia Fagerving, CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Card_catalog_John_Rylands_Library_02.jpg
-— «Miami night skyline by Don Ramey Logan.jpg», автор: Don Ramey Logan, CC BY 4.0, https://commons.wikimedia.org/wiki/File:Miami_night_skyline_by_Don_Ramey_Logan.jpg
+— «Audio mixer close up.jpg», автор: Lchader, лицензия CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Audio_mixer_close_up.jpg
+— «Golden Gate Bridge at sunset 1.jpg», автор: Brocken Inaglory, лицензия CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Golden_Gate_Bridge_at_sunset_1.jpg
+— «Card catalog John Rylands Library 02.jpg», автор: Alicia Fagerving, лицензия CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Card_catalog_John_Rylands_Library_02.jpg
+— «Miami night skyline by Don Ramey Logan.jpg», автор: Don Ramey Logan, лицензия CC BY 4.0, https://commons.wikimedia.org/wiki/File:Miami_night_skyline_by_Don_Ramey_Logan.jpg
 
-▶ Прошлый ролик: почему нейросети так уверенно врут — [ссылка на 01: https://youtu.be/wYylys8sJB4]
-
-*от создателей канала ПОРОГ
+*от создателей канала @porogline
 
 #нейросети #chatgpt #ИИ
 ```
 
 **Теги** (меньше 500 знаков)
 ```
-нейросети, нейросеть, ИИ, искусственный интеллект, chatgpt, чат gpt, как работает chatgpt, как работают нейросети, как устроена нейросеть, нейросети простыми словами, токены, трансформер, attention, внимание нейросети, параметры нейросети, gpt-3, golden gate claude, контекстное окно, машинное обучение, deepseek, claude, гта 6, научпоп, ИИнсайд
+нейросети, нейросеть, ИИ, искусственный интеллект, chatgpt, чат gpt, как работает chatgpt, как работают нейросети, как устроена нейросеть, что внутри нейросети, нейросети простыми словами, токены, трансформер, параметры нейросети, gpt-3, контекстное окно, golden gate claude, машинное обучение, будущее ии, технологии будущего, deepseek, gemini, claude, алиса, гта 6, научпоп, ИИнсайд
 ```
 
 **Расписание:** privacyStatus = private, publishAt = 2026-12-04T10:00:00Z.

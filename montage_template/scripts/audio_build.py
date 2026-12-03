@@ -5,43 +5,37 @@ usage:
   audio_build.py voice  <voice.wav> <cuts.json> <out.wav> [--cut A B] [--intro 0] [--gap 3]
   audio_build.py music  <track.mp3> <trim_end_sec> <out_loop.wav> <min_len_sec>
 
-voice: тембр (вариант E) -> шипящие -> нормализация -> (вырезка оговорки) -> паузы 3 с на стыках блоков -> тишина под интро.
+voice: эквалайзер под эталон -> компрессия -> согласные -> громкость -> (вырезка оговорки) -> паузы 3 с на стыках блоков -> тишина под интро.
        cuts.json — список точек тишины перед началом каждого блока (секунды исходной озвучки).
 music: трек обрезается до места, где он сам затухает, и склеивается в петлю с перетеканием 10 с.
 ВАЖНО: тишину под интро добавлять ТОЛЬКО через adelay (склейка с anullsrc давала шипение).
 """
 import json, re, subprocess, sys
 
-# Утверждено автором на «Айсберге сновидений» (вариант E): чёткий дикторский голос без шипения и грязи.
-# Без сатурации и жёсткой компрессии: запись уже прошла шумодав, сильное сжатие вытаскивает его следы.
-VOICE_CHAIN = ("aresample=48000:resampler=soxr:precision=28,aformat=sample_fmts=fltp,"
-               "highpass=f=75:poles=2,"
-               "equalizer=f=115:t=q:w=1.1:g=4,"        # точечный бас
-               "equalizer=f=280:t=q:w=1.0:g=-4,"       # убрать «кашу»
-               "equalizer=f=520:t=q:w=1.4:g=-1.5,"
-               "equalizer=f=3000:t=q:w=0.9:g=2.5,"     # разборчивость
-               "equalizer=f=4800:t=q:w=1.2:g=1,"
-               "acompressor=threshold=-24dB:ratio=2.2:attack=15:release=180:knee=6:makeup=2")
-# шипящие: приглушаются только в момент «с/ш/ч» (4.8–9 кГц и выше), остальное время верх остаётся ярким
-SIBILANCE = ("[0]acrossover=split=4800 9000[lo][mid][hi];"
-             "[mid]acompressor=threshold=-52dB:ratio=12:attack=0.2:release=35:knee=2:makeup=1.6[mc];"
-             "[hi]acompressor=threshold=-50dB:ratio=8:attack=0.2:release=35:knee=2[hc];"
-             "[lo][mc][hc]amix=inputs=3:normalize=0")
-
+import os
+# Утверждено автором после «Айсберга сновидений» («сейчас идеально звучит»), заменяет вариант E.
+# 1) эквалайзер-подгонка под эталон автора (assets/voice_eq_ir.wav, сделан scripts/voice_match.py 0.85):
+#    меньше середины 0.7–4.5 кГц, больше тела 150–400 Гц и воздуха 5–12 кГц;
+# 2) мягкая компрессия 2:1; 3) параллельная подтяжка тихих согласных 1.1–5.5 кГц на −15 дБ (иначе пропадает «х»);
+# БЕЗ шумодава (afftdn съедал «х» на ~18 дБ) и без де-эссера.
+IR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "voice_eq_ir.wav")
+VOICE_GRAPH = ("[0]aresample=48000:resampler=soxr:precision=28,aformat=sample_fmts=fltp:channel_layouts=mono[s];"
+               "[s][1]afir=gtype=none[x];"
+               "[x]volume=1.1dB,acompressor=threshold=-20dB:ratio=2:attack=12:release=200:knee=8:makeup=1.5,asplit[m][p];"
+               "[p]highpass=f=1100:poles=2,lowpass=f=5500:poles=2,"
+               "acompressor=threshold=-45dB:ratio=6:attack=1:release=60:knee=4:makeup=8,volume=-15dB[pc];"
+               "[m][pc]amix=inputs=2:normalize=0")
 def run(a): subprocess.run(a, check=True)
 
 def voice(src, cuts_path, out, cut=None, intro=0.0, gap=3.0):
-    # 1) тембр + 2) шипящие (32-бит float, чтобы не копить искажения)
-    run(["ffmpeg", "-v", "error", "-y", "-i", src, "-af", VOICE_CHAIN, "-c:a", "pcm_f32le", "_pre.wav"])
-    run(["ffmpeg", "-v", "error", "-y", "-i", "_pre.wav", "-filter_complex", SIBILANCE, "-c:a", "pcm_f32le", "_sib.wav"])
-    # 3) двухпроходная нормализация в ЛИНЕЙНОМ режиме (без «подкачки» пауз)
-    j = subprocess.run(["ffmpeg", "-hide_banner", "-i", "_sib.wav", "-af",
-                        "loudnorm=I=-15:TP=-1.5:LRA=7:print_format=json", "-f", "null", "-"],
+    # 1) эквалайзер + компрессия + согласные (32-бит float)
+    run(["ffmpeg", "-v", "error", "-y", "-i", src, "-i", IR, "-filter_complex", VOICE_GRAPH, "-c:a", "pcm_f32le", "_pre.wav"])
+    # 2) громкость до −15.2 LUFS усилением + мягкий лимитер (−1.5 дБ)
+    j = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", "_pre.wav", "-af", "ebur128", "-f", "null", "-"],
                        capture_output=True, text=True).stderr
-    g = lambda k: re.search(rf'"{k}" : "(-?[0-9.]+)"', j).group(1)
-    run(["ffmpeg", "-v", "error", "-y", "-i", "_sib.wav", "-af",
-         f"loudnorm=I=-15:TP=-1.5:LRA=7:measured_I={g('input_i')}:measured_TP={g('input_tp')}:"
-         f"measured_LRA={g('input_lra')}:measured_thresh={g('input_thresh')}:linear=true", "-c:a", "pcm_s24le", "-ar", "48000", "_deess.wav"])
+    gain = -15.2 - float(re.findall(r"I:\s+(-?[0-9.]+) LUFS", j)[-1])
+    run(["ffmpeg", "-v", "error", "-y", "-i", "_pre.wav", "-af",
+         f"volume={gain}dB,alimiter=limit=0.84:attack=3:release=60:level=false", "-c:a", "pcm_s24le", "-ar", "48000", "_deess.wav"])
     srcw, cuts = "_deess.wav", json.load(open(cuts_path))
     # 3) вырезка оговорки строго по паузам (A,B — секунды исходника; проверять по энергии, не задевать слова)
     if cut:

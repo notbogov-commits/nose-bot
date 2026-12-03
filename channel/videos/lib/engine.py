@@ -322,43 +322,39 @@ class Mascot:
 _PART = None
 
 
-def _particles_init(n=40, seed=7):
+def _particles_init(n=70, seed=7):
     rnd = np.random.default_rng(seed)
     ps = []
     for _ in range(n):
-        depth = rnd.uniform(0, 1)                      # 0 — далеко (мелкие, резкие), 1 — близко (крупные, мягкие)
-        r = int(3 + depth ** 2 * 34)
-        ps.append(dict(x=rnd.uniform(0, W), y=rnd.uniform(0, H), r=r,
-                       vy=8 + 16 * depth, vx=rnd.uniform(-4, 4),
-                       sway=rnd.uniform(6, 22), ph=rnd.uniform(0, 6.28), per=rnd.uniform(7, 15),
-                       a=(0.20 + 0.18 * (1 - depth)) * rnd.uniform(0.7, 1.0),
-                       tw=rnd.uniform(0.15, 0.4), twp=rnd.uniform(3, 8),
-                       col=(225, 245, 255) if rnd.random() < 0.7 else (190, 250, 240)))
+        depth = rnd.uniform(0, 1)                      # ближе — крупнее, быстрее, ярче
+        ang = rnd.uniform(0, 6.283)
+        sp = 10 + 30 * depth
+        ps.append(dict(x=rnd.uniform(0, W), y=rnd.uniform(0, H), r=int(2 + depth * 3),
+                       vx=math.cos(ang) * sp, vy=math.sin(ang) * sp - 6,
+                       wob=rnd.uniform(10, 40), ph=rnd.uniform(0, 6.28), per=rnd.uniform(5, 11),
+                       a=0.35 + 0.45 * depth, tw=rnd.uniform(0.2, 0.6), twp=rnd.uniform(2, 6),
+                       col=(235, 250, 255) if rnd.random() < 0.75 else (170, 245, 235)))
     return ps
 
 
 @functools.lru_cache(64)
 def _bokeh(r, col):
-    """Мягкий прозрачный круг «боке»: ровное тело, мягкий край, чуть светлее по ободу; мелкие — нежные искры."""
-    yy, xx = np.mgrid[-r - 2:r + 3, -r - 2:r + 3].astype(np.float32)
-    d = np.sqrt(xx ** 2 + yy ** 2) / max(r, 1)
-    if r < 9:
-        a = np.exp(-(d * 1.6) ** 2)
-    else:
-        edge = np.clip((1 - d) / 0.22, 0, 1)
-        edge = edge * edge * (3 - 2 * edge)
-        a = edge * (0.42 + 0.22 * np.clip(d, 0, 1) ** 3)
-    return a[..., None] * (np.array(col, np.float32) / 255)
+    """Маленькая мягкая светящаяся точка."""
+    R = r * 3
+    yy, xx = np.mgrid[-R:R + 1, -R:R + 1].astype(np.float32)
+    d = np.sqrt(xx ** 2 + yy ** 2)
+    a = np.exp(-(d / r) ** 2) + 0.18 * np.exp(-(d / (r * 2.4)) ** 2)
+    return np.clip(a, 0, 1)[..., None] * (np.array(col, np.float32) / 255)
 
 
 def particles(frame, t, k=1.0):
-    """Медленно парящие прозрачные частицы поверх всего кадра (screen-смешение, ненавязчиво)."""
+    """Мелкие частицы, свободно летающие в разные стороны поверх кадра (ненавязчиво)."""
     global _PART
     if _PART is None:
         _PART = _particles_init()
     for p in _PART:
-        y = (p["y"] - p["vy"] * t) % (H + 120) - 60
-        x = (p["x"] + p["vx"] * t + p["sway"] * math.sin(t * 6.283 / p["per"] + p["ph"])) % (W + 120) - 60
+        x = (p["x"] + p["vx"] * t + p["wob"] * math.sin(t * 6.283 / p["per"] + p["ph"])) % (W + 60) - 30
+        y = (p["y"] + p["vy"] * t + p["wob"] * math.cos(t * 6.283 / (p["per"] * 1.3) + p["ph"])) % (H + 60) - 30
         a = p["a"] * (1 - p["tw"] + p["tw"] * (0.5 + 0.5 * math.sin(t * 6.283 / p["twp"] + p["ph"]))) * k
         spr = _bokeh(p["r"], p["col"])
         screen(frame, spr, int(x - spr.shape[1] / 2), int(y - spr.shape[0] / 2), a)

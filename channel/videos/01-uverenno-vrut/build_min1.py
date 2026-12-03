@@ -503,7 +503,7 @@ def bg_at(t, net=False):
 STAGES = ["Почему мы врём", "Ловлю на этом себя", "5 приёмов, как нас поймать"]
 
 
-@functools.lru_cache(None)
+@functools.lru_cache(64)
 def lock_icon(size, open_q, col):
     """Замок; open_q 0..10 — насколько поднята дужка (кешируем по шагам)."""
     o = open_q / 10

@@ -84,7 +84,7 @@ def over(dst, rgba, x, y, k=1.0):
 VREF = "ЙЁДАру"   # эталон высоты строки (верх Й/Ё, низ р/у)
 
 
-@functools.lru_cache(None)
+@functools.lru_cache(1024)
 def text_layer(text, fnt, size, color, glow=0, stroke=0):
     """RGBA-картинка строки текста (float), с необязательным свечением."""
     f = font(fnt, size)
@@ -130,7 +130,7 @@ def text_size(text, fnt, size):
     return r - l, b - t
 
 
-@functools.lru_cache(None)
+@functools.lru_cache(256)
 def radial(r, color, power=2.0):
     """Мягкое круглое свечение (RGB float) радиуса r."""
     yy, xx = np.mgrid[-r:r + 1, -r:r + 1].astype(np.float32)

@@ -109,7 +109,7 @@ bn = ImageChops.add(bn, radial(W, H, CX, CY, 700, VIOLET, 0.06))
 
 # элементы
 d = ImageDraw.Draw(bn)
-K = 0.88 if os.environ.get("POROG", "eyebrow") == "pill" else 1.0   # группа меньше, если значок снизу
+K = 0.88 if os.environ.get("POROG", "off") == "pill" else 1.0   # группа меньше, если значок снизу
 fl = font("Unbounded Black", round(168 * K))
 fs = font("Manrope Bold", round(46 * K))
 lb = d.textbbox((0, 0), LOGO_A + LOGO_B, font=fl)
@@ -121,7 +121,7 @@ text_w = max(logo_w, tag_w)
 text_h = logo_h + GAP_T + tag_h
 # значок «от создателей ПОРОГ»: аватар (голова с красным глазом) в красном кольце + подпись
 # POROG = eyebrow (капсула над названием) | tag (строка над названием, без капсулы) | pill (капсула по центру снизу) | off
-POROG = os.environ.get("POROG", "eyebrow")
+POROG = os.environ.get("POROG", "off")
 GREY = (150, 160, 182)
 RED = (255, 77, 109)
 

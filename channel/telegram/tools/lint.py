@@ -35,6 +35,8 @@ def check(path):
         m = re.search(pat, low)
         if m:
             errors.append(f"стоп-лист: «{m.group(0).strip()}»")
+    if meta.get("type") == "delete":
+        return errors, warns
     if meta.get("type", "news") == "poll":
         return errors, warns
     text = re.sub(r"<[^>]+>", "", body)

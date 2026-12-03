@@ -4,7 +4,7 @@
 Нужны шрифты Unbounded Black и Manrope Bold (Google Fonts).
 Исходник маскота: mascot-concepts/concept3-holo-cube-4k.jpg (3840x3840).
 """
-import math, random, sys, pathlib
+import math, os, random, sys, pathlib
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageChops
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -118,6 +118,11 @@ tag_w, tag_h = sb[2] - sb[0], sb[3] - sb[1]
 GAP_T = 34                      # между названием и слоганом
 text_w = max(logo_w, tag_w)
 text_h = logo_h + GAP_T + tag_h
+# значок «от создателей ПОРОГ» под слоганом, по правому краю названия (как в роликах)
+POROG = os.environ.get("POROG", "1") == "1"
+PA, GAP_P = 92, 26
+if POROG:
+    text_h += GAP_P + PA
 
 # маскот: точные границы видимой части, чтобы центрировать по факту, а не по кадру
 MS = 360
@@ -146,6 +151,27 @@ d = ImageDraw.Draw(bn)
 d.text((lx, ly), LOGO_A, font=fl, fill=TEAL)
 d.text((lx + ii_w, ly), LOGO_B, font=fl, fill=WHITE)
 d.text((tx - sb[0], ty + logo_h + GAP_T - sb[1]), TAGLINE, font=fs, fill=(200, 208, 222))
+
+if POROG:
+    big = PA * 3
+    a = Image.open(ROOT.parent / "videos/01-uverenno-vrut/assets/porog-avatar.png").convert("RGBA")
+    a = a.resize((big - 42, big - 42), Image.LANCZOS)
+    mk = Image.new("L", a.size, 0)
+    ImageDraw.Draw(mk).ellipse([0, 0, a.size[0] - 1, a.size[1] - 1], fill=255)
+    a.putalpha(mk)
+    ring = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+    ImageDraw.Draw(ring).ellipse([0, 0, big - 1, big - 1], fill=(0, 0, 0, 150))
+    ring.alpha_composite(a, (21, 21))
+    ring = ring.resize((PA, PA), Image.LANCZOS)
+    xr = tx + text_w                              # правый край названия
+    pcy = ty + text_h - PA // 2
+    bn = bn.convert("RGBA")
+    bn.alpha_composite(ring, (xr - PA, pcy - PA // 2))
+    bn = bn.convert("RGB")
+    d = ImageDraw.Draw(bn)
+    ptx = xr - PA - 20
+    d.text((ptx, pcy - 6), "ОТ СОЗДАТЕЛЕЙ", font=font("Manrope Bold", 30), fill=(200, 208, 222), anchor="rb")
+    d.text((ptx, pcy + 2), "ПОРОГ", font=font("Unbounded Black", 44), fill=(255, 77, 109), anchor="rt")
 
 bn.save(OUT / "banner-2560x1440.jpg", quality=95)
 

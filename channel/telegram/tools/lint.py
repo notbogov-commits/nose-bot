@@ -1,0 +1,88 @@
+"""Проверка постов из очереди на пустой нейротекст и ошибки формата (см. style.md).
+
+python3 lint.py [файл.md ...]   — без аргументов проверяет всю очередь.
+Код выхода 1, если есть ошибки. Предупреждения не блокируют.
+"""
+import os
+import re
+import sys
+
+from publish import QUEUE, parse
+
+BANNED = [
+    r"революционн", r"\bпрорыв", r"новая эра", r"нову[юо] эр", r"правила игры", r"важный шаг",
+    r"знаков(ый|ое|ая|ым)", r"ключев(ой|ая|ое|ые|ым)", r"беспрецедентн", r"уникальн",
+    r"инновационн", r"впечатляющ", r"захватывающ",
+    r"важно отметить", r"стоит отметить", r"стоит подчеркнуть", r"следует отметить",
+    r"давайте разбер", r"в современном мире", r"\bв эпоху\b", r"сегодня поговорим", r"не секрет,? что",
+    r"как известно",
+    r"\bявляется\b", r"\bявляются\b", r"осуществля", r"\bв рамках\b", r"\bв целях\b", r"\bданн(ый|ая|ое|ые)\b",
+    r"имеет место", r"на сегодняшний день", r"способствует", r"позволяет обеспечить",
+    r",\s*(подчёркивая|подчеркивая|отражая|демонстрируя|открывая новые)",
+    r"эксперты (считают|отмечают|полагают)", r"по мнению (экспертов|аналитиков)",
+    r"таким образом", r"в итоге можно", r"время покажет", r"будущее уже здесь",
+    r"не просто [^.,!?]{1,40}, а ", r"это не [^.,!?]{1,30}, это ",
+    r"utm_source",
+]
+EMOJI = re.compile("[\U0001F300-\U0001FAFF☀-➿⭐✅]")
+
+
+def check(path):
+    meta, body = parse(path)
+    errors, warns = [], []
+    low = body.lower()
+    for pat in BANNED:
+        m = re.search(pat, low)
+        if m:
+            errors.append(f"стоп-лист: «{m.group(0).strip()}»")
+    if meta.get("type", "news") == "poll":
+        return errors, warns
+    text = re.sub(r"<[^>]+>", "", body)
+    if "publish_at" not in meta:
+        errors.append("нет publish_at")
+    n_emoji = len(EMOJI.findall(text))
+    if n_emoji > 2:
+        errors.append(f"эмодзи: {n_emoji} (максимум 2)")
+    dashes = text.count("—")
+    if dashes > 3:
+        errors.append(f"тире: {dashes} (максимум 3)")
+    if (meta.get("card_title") or meta.get("image")) and len(body) > 900:
+        errors.append(f"длина {len(body)} знаков при карточке (максимум 900)")
+    if meta.get("card_label", "").lower() != "дайджест":
+        if '<a href="' not in body:
+            errors.append("нет ссылки на источник")
+        bullets = [l for l in text.splitlines() if re.match(r"\s*([-•*]|\d+[.)])\s", l)]
+        if len(bullets) >= 3:
+            warns.append("список в новости: лучше абзацы")
+    if text.count("<b>") > 1 or body.count("<b>") > 2:
+        warns.append("жирный не только в первой строке")
+    last = text.strip().splitlines()[-2:] if text.strip() else []
+    if any(EMOJI.sub("", l).strip().endswith("?") for l in last):
+        warns.append("вопрос в конце: не чаще раза в неделю")
+    if re.search(r"(?:^|[.!?]\s)([А-ЯЁA-Z][^.!?]{0,20}\.\s){3,}", text):
+        warns.append("рубленые фразы подряд")
+    if re.search(r"\w+, \w+ и \w+(ее|ее|ой|ый|ые)\b", low):
+        warns.append("похоже на тройку прилагательных")
+    if "*" in text or "**" in body:
+        errors.append("звёздочки markdown в тексте (нужен HTML)")
+    return errors, warns
+
+
+def main(paths):
+    if not paths:
+        paths = [os.path.join(QUEUE, n) for n in sorted(os.listdir(QUEUE)) if n.endswith(".md")]
+    bad = False
+    for p in paths:
+        errors, warns = check(p)
+        status = "ОШИБКИ" if errors else "ок"
+        print(f"{os.path.basename(p)}: {status}")
+        for e in errors:
+            print(f"  ✗ {e}")
+        for w in warns:
+            print(f"  ! {w}")
+        bad |= bool(errors)
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

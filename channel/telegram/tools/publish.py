@@ -147,8 +147,12 @@ def main():
                 continue
             # не публиковать то, что опоздало больше чем на 12 часов: новость уже несвежая
             late = now - when(meta) > dt.timedelta(hours=12)
+            from lint import check
+            lint_errors = check(path)[0]
             if late:
                 result = "skipped: late"
+            elif lint_errors:
+                result = "rejected: " + "; ".join(lint_errors)
             else:
                 result = send(token, chat, meta, body, dry)
                 sent += 1

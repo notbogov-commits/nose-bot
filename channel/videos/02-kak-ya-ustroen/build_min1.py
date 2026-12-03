@@ -34,7 +34,7 @@ ORANGE = TEAL                    # главный акцент (в движке 
 
 # ---------------------------------------------------------------- монтажный лист
 # Строки озвучки идут целиком (паузы внутри строки — естественные), между блоками — воздух.
-SEQ = [0.4, 0, 0.5, 1, 0.9, 2, 0.5, 37, 0.6, ("wipe", 1.6), 3, 0.7, 4, 0.4, ("sting", 4.6), ("ch1", 2.8), 5, 1.2]
+SEQ = [0.4, 0, 0.5, 1, 0.9, 2, ("wipe", 1.6), 37, 1.0, 3, 0.7, 4, 0.4, ("sting", 4.6), ("ch1", 2.8), 5, 1.2]
 
 
 class Cue:
@@ -480,8 +480,24 @@ def intro(f, t):
 
 
 # ---------------------------------------------------------------- затравка: в конце — ГТА 6
+# кадры из игры (официальный сайт Rockstar Games, по просьбе автора)
+TEASER_PH = [("gta6-vice-city.jpg", lambda: (S(37) - 0.5, S(37, 1) + 0.3), dict(focus=(0.55, 0.5), pan=(0.04, 0.0))),
+             ("gta6-beach.jpg", lambda: (S(37, 1) - 0.3, LINE[37].e + 0.9), dict(focus=(0.45, 0.5), pan=(-0.04, 0.0)))]
+
+
+def teaser_bg(f, t):
+    for name, ab, prm in TEASER_PH:
+        a, b = ab()
+        k = win(t, a, b, 0.6)
+        if k > 0:
+            d = dict(blur=0.6, bright=0.62, sat=0.85, zoom=0.08, tint=(1.0, 0.97, 0.94))
+            d.update(prm)
+            fr = broll.photo(HERE / "assets" / name, t - a, dur=b - a, **d) * broll.vignette()
+            f[:] = f * (1 - k) + fr * k
+
+
 def teaser(f, t):
-    a, b = S(37) - 0.1, LINE[37].e + 0.75
+    a, b = S(37) - 0.1, LINE[37].e + 0.6
     panel(f, t, a, b, SPLIT_X, CY - 190, SPLIT_W,
           [("label", "В конце ролика", ORANGE), ("text", "Куда заглянем дальше", WHITE),
            ("gap", 24), ("text", "Подсказка: самая обсуждаемая", LIGHT, S(37, 1)),
@@ -783,6 +799,8 @@ def tokens_scene(f, t):
 def make_frame(t):
     TNOW[0] = t
     f = static_bg().copy()
+    if S(37) - 0.6 < t < LINE[37].e + 1.0:
+        teaser_bg(f, t)
     if t < LINE[2].s + 1.5:
         kr = win(t, NOLET, LINE[2].s + 0.9, 1.2) * (0.35 + 0.65 * ease((t - LINE[1].s) / 4))
         rain(f, t, kr)

@@ -32,6 +32,8 @@
 - «Card catalog John Rylands Library 02.jpg», автор: Alicia Fagerving, лицензия CC BY-SA 3.0, https://commons.wikimedia.org/wiki/File:Card_catalog_John_Rylands_Library_02.jpg
 - «Miami night skyline by Don Ramey Logan.jpg», автор: Don Ramey Logan, лицензия CC BY 4.0, https://commons.wikimedia.org/wiki/File:Miami_night_skyline_by_Don_Ramey_Logan.jpg
 
+Кадры Grand Theft Auto VI: © Rockstar Games, официальный сайт https://www.rockstargames.com/VI
+
 Музыка: «Easy Lemon» — Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0 — https://creativecommons.org/licenses/by/4.0/
 Звуки природы: «Common Blackbird song (Turdus merula)» — Diana Tudor, CC BY 4.0; «Bourne woods Birdsong 2020-06-30 0811» — Robert EA Harvey, CC BY-SA 4.0 (Викисклад, фрагменты).
 

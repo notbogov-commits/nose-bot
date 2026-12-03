@@ -7,6 +7,9 @@
 - miami-night.jpg: «Miami night skyline by Don Ramey Logan.jpg», автор: Don Ramey Logan, лицензия CC BY 4.0, https://commons.wikimedia.org/wiki/File:Miami_night_skyline_by_Don_Ramey_Logan.jpg
 - cat-box.jpg: «Cat in a box 3.jpg», автор: Catboy69, лицензия CC0, https://commons.wikimedia.org/wiki/File:Cat_in_a_box_3.jpg (запас, в ролике пока не используется)
 
+## Кадры из игры (не Викисклад, исключение по просьбе автора)
+- gta6-vice-city.jpg, gta6-beach.jpg: официальные скриншоты Grand Theft Auto VI © Rockstar Games, https://www.rockstargames.com/VI (уменьшены до 2560×1440). Используются в затравке (0:44–0:54) как цитата для анонса, права принадлежат Rockstar Games.
+
 Фото в ролике тонированы, затемнены и частично размыты. Изменённые версии фото под CC BY-SA распространяются на тех же условиях (CC BY-SA).
 
 ## Музыка и звуки

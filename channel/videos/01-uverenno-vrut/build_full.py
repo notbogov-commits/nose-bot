@@ -1175,7 +1175,9 @@ def hud(f, t):
 
 def make_frame(t):
     if t < T0:
-        return m.make_frame(t)
+        f = m.make_frame(t)
+        particles(f, t)
+        return f
     f = m.bg_at(t, net=True)
     for key in ORDER:
         if CUE[key].s - 0.2 <= t <= CUE[key].e + 0.2:
@@ -1184,6 +1186,7 @@ def make_frame(t):
     for fn in SCENES:
         fn(f, t)
     hud(f, t)
+    particles(f, t)
     return f
 
 

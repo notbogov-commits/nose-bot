@@ -306,11 +306,62 @@ class Mascot:
         ey = self.cache[key]
         out = self.base * (1 - ey[..., 3:4]) + ey[..., :3] * ey[..., 3:4]
         # антенна дышит голосом
-        g = radial(int(self.ant["r"] * (2.2 + 1.6 * voice)), (200, 150, 255), 2.2)
-        gx, gy = int(self.ant["cx"] - g.shape[1] / 2), int(self.ant["cy"] - g.shape[0] / 2)
-        sl = out[gy:gy + g.shape[0], gx:gx + g.shape[1]]
-        sl[:] = 1 - (1 - sl) * (1 - g[:sl.shape[0], :sl.shape[1]] * (0.25 + 0.75 * voice))
+        v = min(1.0, voice) ** 0.8
+        for rr, col, pw, amp in [(2.0 + 3.2 * v, (200, 150, 255), 2.2, 0.15 + 0.85 * v),   # ореол
+                                 (0.9 + 0.5 * v, (255, 240, 255), 1.6, 0.05 + 0.95 * v)]:  # горячая сердцевина
+            g = radial(max(2, int(self.ant["r"] * rr)), col, pw)
+            gx, gy = int(self.ant["cx"] - g.shape[1] / 2), int(self.ant["cy"] - g.shape[0] / 2)
+            x0, y0 = max(0, gx), max(0, gy)
+            sl = out[y0:gy + g.shape[0], x0:gx + g.shape[1]]
+            gg = g[y0 - gy:y0 - gy + sl.shape[0], x0 - gx:x0 - gx + sl.shape[1]]
+            sl[:] = 1 - (1 - sl) * (1 - gg * amp)
         return out
+
+
+# ---------------------------------------------------------------- частицы переднего плана
+_PART = None
+
+
+def _particles_init(n=40, seed=7):
+    rnd = np.random.default_rng(seed)
+    ps = []
+    for _ in range(n):
+        depth = rnd.uniform(0, 1)                      # 0 — далеко (мелкие, резкие), 1 — близко (крупные, мягкие)
+        r = int(3 + depth ** 2 * 34)
+        ps.append(dict(x=rnd.uniform(0, W), y=rnd.uniform(0, H), r=r,
+                       vy=8 + 16 * depth, vx=rnd.uniform(-4, 4),
+                       sway=rnd.uniform(6, 22), ph=rnd.uniform(0, 6.28), per=rnd.uniform(7, 15),
+                       a=(0.20 + 0.18 * (1 - depth)) * rnd.uniform(0.7, 1.0),
+                       tw=rnd.uniform(0.15, 0.4), twp=rnd.uniform(3, 8),
+                       col=(225, 245, 255) if rnd.random() < 0.7 else (190, 250, 240)))
+    return ps
+
+
+@functools.lru_cache(64)
+def _bokeh(r, col):
+    """Мягкий прозрачный круг «боке»: ровное тело, мягкий край, чуть светлее по ободу; мелкие — нежные искры."""
+    yy, xx = np.mgrid[-r - 2:r + 3, -r - 2:r + 3].astype(np.float32)
+    d = np.sqrt(xx ** 2 + yy ** 2) / max(r, 1)
+    if r < 9:
+        a = np.exp(-(d * 1.6) ** 2)
+    else:
+        edge = np.clip((1 - d) / 0.22, 0, 1)
+        edge = edge * edge * (3 - 2 * edge)
+        a = edge * (0.42 + 0.22 * np.clip(d, 0, 1) ** 3)
+    return a[..., None] * (np.array(col, np.float32) / 255)
+
+
+def particles(frame, t, k=1.0):
+    """Медленно парящие прозрачные частицы поверх всего кадра (screen-смешение, ненавязчиво)."""
+    global _PART
+    if _PART is None:
+        _PART = _particles_init()
+    for p in _PART:
+        y = (p["y"] - p["vy"] * t) % (H + 120) - 60
+        x = (p["x"] + p["vx"] * t + p["sway"] * math.sin(t * 6.283 / p["per"] + p["ph"])) % (W + 120) - 60
+        a = p["a"] * (1 - p["tw"] + p["tw"] * (0.5 + 0.5 * math.sin(t * 6.283 / p["twp"] + p["ph"]))) * k
+        spr = _bokeh(p["r"], p["col"])
+        screen(frame, spr, int(x - spr.shape[1] / 2), int(y - spr.shape[0] / 2), a)
 
 
 def blink_at(t, seed=1, every=3.6):

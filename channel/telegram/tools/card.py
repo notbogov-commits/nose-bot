@@ -98,6 +98,95 @@ def make_card(title, out, emotion="neutral", color="cold", label="НОВОСТЬ
     return out
 
 
+
+# ---------------------------------------------------------------- стилизованная картинка под тему новости
+# Тема задаёт палитру: фото перекрашивается в два цвета темы, поверх неоновая рамка, крупный заголовок
+# и кубик. Без фото рисуется фон темы.
+THEMES = {
+    "vice":     ((40, 8, 60), (255, 80, 170), (255, 170, 90)),    # игры, GTA, неон, Майами
+    "cyber":    ((4, 20, 30), (34, 227, 196), (120, 160, 255)),   # безопасность, взломы, утечки
+    "space":    ((6, 8, 30), (120, 140, 255), (255, 200, 120)),   # космос, наука
+    "hardware": ((18, 18, 22), (255, 140, 56), (230, 230, 240)),  # гаджеты, железо, чипы
+    "ai":       ((14, 10, 40), (170, 110, 255), (34, 227, 196)),  # нейросети, модели
+    "money":    ((8, 24, 14), (90, 230, 140), (240, 220, 120)),   # компании, сделки, деньги
+}
+
+
+def _grade(photo, dark, mid, light):
+    """Дуотон: тени в цвет dark, света в цвет light, середина через mid."""
+    g = photo.convert("L")
+    lut = []
+    for c in range(3):
+        row = []
+        for v in range(256):
+            t = v / 255
+            if t < 0.5:
+                a, b, u = dark[c], mid[c], t / 0.5
+            else:
+                a, b, u = mid[c], light[c], (t - 0.5) / 0.5
+            row.append(int(a + (b - a) * u))
+        lut.append(row)
+    return Image.merge("RGB", [g.point(lut[c]) for c in range(3)])
+
+
+def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm", label="НОВОСТЬ"):
+    dark, acc, acc2 = THEMES.get(theme, THEMES["ai"])
+    if photo:
+        im = Image.open(photo).convert("RGB")
+        k = max(W / im.width, H / im.height)
+        im = im.resize((int(im.width * k + 1), int(im.height * k + 1)), Image.LANCZOS)
+        x0, y0 = (im.width - W) // 2, (im.height - H) // 2
+        im = im.crop((x0, y0, x0 + W, y0 + H))
+        duo = _grade(im, dark, acc, (255, 245, 250))
+        img = Image.blend(im, duo, 0.72)
+    else:
+        img = Image.new("RGB", (W, H), dark)
+        gd = ImageDraw.Draw(img)
+        for i in range(0, W, 64):
+            gd.line([(i, 0), (i, H)], fill=tuple(int(c * 0.25 + d * 0.75) for c, d in zip(acc, dark)), width=1)
+        for j in range(0, H, 64):
+            gd.line([(0, j), (W, j)], fill=tuple(int(c * 0.25 + d * 0.75) for c, d in zip(acc, dark)), width=1)
+    # затемнение слева под текст
+    shade = Image.new("L", (W, H))
+    sd = ImageDraw.Draw(shade)
+    for x in range(W):
+        sd.line([(x, 0), (x, H)], fill=int(235 * max(0.0, 1 - x / (W * 0.72)) ** 1.3))
+    img = Image.composite(Image.new("RGB", (W, H), dark), img, shade)
+    # свечение и кубик справа снизу
+    glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(glow).ellipse((870, 300, 1300, 760), fill=acc + (150,))
+    img.paste(glow.filter(ImageFilter.GaussianBlur(90)), (0, 0), glow.filter(ImageFilter.GaussianBlur(90)))
+    cube = Image.open(os.path.join(MASCOT, f"kubik-{color}-{emotion if emotion in EMOTIONS else 'sly'}.png")).convert("RGBA")
+    cube = cube.crop(cube.getbbox())
+    sc = 330 / max(cube.size)
+    cube = cube.resize((int(cube.width * sc), int(cube.height * sc)), Image.LANCZOS)
+    img.paste(cube, (W - cube.width - 50, H - cube.height - 40), cube)
+    d = ImageDraw.Draw(img)
+    # неоновые уголки рамки
+    L, th, m = 70, 6, 26
+    for (x, y, sx, sy) in [(m, m, 1, 1), (W - m, m, -1, 1), (m, H - m, 1, -1), (W - m, H - m, -1, -1)]:
+        d.line([(x, y), (x + sx * L, y)], fill=acc, width=th)
+        d.line([(x, y), (x, y + sy * L)], fill=acc, width=th)
+    # метка
+    lf = font("Manrope-Bold.ttf", 28)
+    lw = d.textlength(label.upper(), font=lf)
+    d.rounded_rectangle((70, 70, 70 + lw + 44, 70 + 54), radius=27, fill=acc)
+    d.text((92, 97), label.upper(), font=lf, fill=dark, anchor="lm")
+    # заголовок: последнее слово-акцент вторым цветом не нужен — весь белый, крупно, с тенью
+    tf, lines, lh = fit_title(d, title, 720, 400)
+    top = 160 + (420 - len(lines) * lh) // 2
+    for i, line in enumerate(lines):
+        y = top + i * lh
+        d.text((74, y + 4), line, font=tf, fill=(0, 0, 0))
+        d.text((70, y), line, font=tf, fill=WHITE if i < len(lines) - 1 else acc2)
+    sf = font("Manrope-Bold.ttf", 26)
+    d.text((72, H - 62), "ИИнсайд", font=sf, fill=acc, anchor="lm")
+    d.text((72 + d.textlength("ИИнсайд  ", font=sf), H - 62), "· новости глазами ИИ",
+           font=font("Manrope-Medium.ttf", 26), fill=(220, 220, 230), anchor="lm")
+    img.save(out, "JPEG", quality=92)
+    return out
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("title")

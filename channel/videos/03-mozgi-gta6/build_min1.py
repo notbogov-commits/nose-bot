@@ -714,7 +714,7 @@ def welcome(f, t):
 
 
 # ---------------------------------------------------------------- телефон: комментарий
-PH_W, PH_H = 560, 600
+PH_W, PH_H = 620, 860
 
 
 def phone(f, t, a, b, x, y, draw_in):
@@ -739,21 +739,36 @@ def commenter_ava():
     return np.asarray(im.resize((64, 64), Image.LANCZOS), np.float32) / 255
 
 
+@functools.lru_cache(1)
+def video01_thumb(w, h):
+    im = Image.open(HERE / "assets" / "video01-thumb.jpg").convert("RGB").resize((w, h), Image.LANCZOS)
+    rgb = np.asarray(im, np.float32) / 255
+    return np.concatenate([rgb, rrect((w, h), 18, (255, 255, 255, 255))[..., 3:4]], 2)
+
+
 def comment_card(f, x, y, w, k):
+    """Карточка как в приложении YouTube: превью ролика 01, название, комментарий, ответ."""
     tt = TNOW[0]
-    label(f, "Комментарии · ролик 01", x, y + 20, k, TH["light"], "lm")
-    over(f, rrect((int(w), 4), 2, A() + (160,)), int(x), int(y + 58), k)
+    th_h = int(w * 9 / 16)
+    over(f, video01_thumb(int(w), th_h), int(x), int(y), k)
+    cw = text_size("РОЛИК 01", "Manrope-Bold", 34)[0] + 40
+    over(f, plate(int(cw), 54, TH["fill"], A(), THEME[0]), int(x + w - cw - 14), int(y + th_h - 68), k)
+    label(f, "Ролик 01", x + w - 14 - cw / 2, y + th_h - 41, k, WHITE)
+    put_text(f, "Нейросеть путает правду и", x, y + th_h + 38, "Manrope-Bold", 34, WHITE, k, "lm")
+    put_text(f, "выдумку: как это работает?", x, y + th_h + 80, "Manrope-Bold", 34, WHITE, k, "lm")
+    y2 = y + th_h + 122
+    over(f, rrect((int(w), 4), 2, A() + (160,)), int(x), int(y2), k)
     kc = min(k, ease((tt - (WT(5, 0, "Врёшь") - 0.3)) / 0.35))
     if kc > 0:
-        over(f, commenter_ava(), int(x), int(y + 100), kc)
-        put_text(f, "@сохраненки-пин", x + 84, y + 132, "Manrope-Bold", 34, TH["light"], kc, "lm")
-        text(f, "Врешь", x + 84, y + 186, kc, WHITE, "lm")
-        text(f, "и не краснеешь!", x + 84, y + 250, kc, WHITE, "lm")
+        over(f, commenter_ava(), int(x), int(y2 + 26), kc)
+        put_text(f, "@сохраненки-пин", x + 84, y2 + 58, "Manrope-Bold", 34, TH["light"], kc, "lm")
+        text(f, "Врешь", x + 84, y2 + 112, kc, WHITE, "lm")
+        text(f, "и не краснеешь!", x + 84, y2 + 170, kc, WHITE, "lm")
     kr = min(k, ease((tt - S(5, 1)) / 0.35))
     if kr > 0:
-        over(f, rrect((int(w - 84), 4), 2, (255, 255, 255, 40)), int(x + 84), int(y + 300), kr)
-        label(f, "Ответ канала", x + 84, y + 344, kr, A(), "lm")
-        text(f, "Исправляюсь", x + 84, y + 404, kr, WHITE, "lm")
+        over(f, rrect((int(w - 84), 4), 2, (255, 255, 255, 40)), int(x + 84), int(y2 + 212), kr)
+        label(f, "Ответ канала", x + 84, y2 + 250, kr, A(), "lm")
+        text(f, "Исправляюсь", x + 84, y2 + 304, kr, WHITE, "lm")
 
 
 def blushing(f, t):

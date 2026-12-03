@@ -180,6 +180,91 @@ def card(f, t, a, b, x, y, w, h, fill=(22, 28, 46, 235), edge=(60, 72, 100), dx=
     return k
 
 
+# ---------------------------------------------------------------- плашка: размер по содержимому, единые отступы
+PAD = 36
+ROW = {"label": ("Manrope-Bold", 34, 50), "text": ("Manrope-Bold", 48, 64), "title": ("Unbounded-Black", 80, 104)}
+
+
+def _wrap(s, fnt, size, maxw):
+    out, cur = [], ""
+    for w_ in s.split():
+        test = (cur + " " + w_).strip()
+        if text_size(test, fnt, size)[0] > maxw and cur:
+            out.append(cur); cur = w_
+        else:
+            cur = test
+    return out + ([cur] if cur else [])
+
+
+def panel_layout(w, rows):
+    """rows: (вид, текст, цвет[, время появления]) | ("pair", левый, правый, цвет правого[, время])
+    | ("mono", текст, цвет[, время], размер) | ("gap", px) | ("custom", высота, fn(f, x, y, w, k)).
+    Возвращает (высота, элементы с координатой центра строки)."""
+    inner = w - 2 * PAD
+    y, items = PAD, []
+    for r in rows:
+        kind = r[0]
+        if kind in ROW:
+            fnt, size, lh = ROW[kind]
+            s_ = r[1].upper() if kind == "label" else r[1]
+            for ln in _wrap(s_, fnt, size, inner):
+                items.append((kind, ln, r[2], y + lh / 2, r[3] if len(r) > 3 else None))
+                y += lh
+        elif kind == "mono":
+            size = r[4] if len(r) > 4 else 40
+            lh = int(size * 1.45)
+            for ln in _wrap(r[1], m.MONO, size, inner):
+                items.append(("mono", ln, r[2], y + lh / 2, r[3] if len(r) > 3 else None, size))
+                y += lh
+        elif kind == "pair":
+            wl, _ = text_size(r[1], "Manrope-Bold", 48)
+            wr, _ = text_size(r[2], "Manrope-Bold", 48)
+            assert wl + wr + 40 <= inner, f"не влезает в плашку: {r[1]} | {r[2]}"
+            items.append(("pair", r[1], r[2], y + 32, r[4] if len(r) > 4 else None, r[3]))
+            y += 64
+        elif kind == "gap":
+            y += r[1]
+        elif kind == "custom":
+            items.append(("custom", r[2], None, y, None, r[1]))
+            y += r[1]
+    return y + PAD, items
+
+
+def panel(f, t, a, b, x, y, w, rows, edge=(60, 72, 100), fill=(22, 28, 46, 235), dx=40, dy=0, align="l",
+          vcenter=False, min_h=0):
+    """Плашка: высота по содержимому (или min_h), отступы PAD со всех сторон, длинный текст переносится."""
+    k = win(t, a, b, 0.35)
+    if k <= 0:
+        return 0
+    h, items = panel_layout(w, rows)
+    h = max(h, min_h)
+    off = (h - panel_layout(w, rows)[0]) / 2
+    y0 = (y - h / 2 if vcenter else y) + dy * (1 - k)
+    x0 = x + dx * (1 - k)
+    over(f, rrect((int(w), int(h)), 24, fill, edge + (255,), 2), int(x0), int(y0), k)
+    tx = x0 + PAD if align == "l" else x0 + w / 2
+    an = "lm" if align == "l" else "mm"
+    for it in items:
+        kind = it[0]
+        kk = k * (ease((t - it[4]) / 0.35) if it[4] is not None else 1)
+        if kind == "custom":
+            it[1](f, x0 + PAD, y0 + off + it[3], w - 2 * PAD, k)
+            continue
+        yy = y0 + off + it[3]
+        if kind == "label":
+            label(f, it[1], tx, yy, kk, it[2], an)
+        elif kind == "text":
+            text(f, it[1], tx, yy, kk, it[2], an)
+        elif kind == "title":
+            title(f, it[1], tx, yy, kk, it[2], an)
+        elif kind == "mono":
+            put_text(f, it[1], tx, yy, m.MONO, it[5], it[2], kk, an)
+        elif kind == "pair":
+            text(f, it[1], x0 + PAD, yy, k, WHITE, "lm")
+            text(f, it[2], x0 + w - PAD, yy, kk, it[5], "rm")
+    return h
+
+
 @functools.lru_cache(None)
 def stamp_img(txt, col=RED):
     f_ = font("Unbounded-Black", 88)
@@ -208,7 +293,7 @@ def stamp(f, t, at, end, txt, x, y, col=RED):
     over(f, im, int(x - im.shape[1] / 2), int(y - im.shape[0] / 2), min(1, (t - at) / 0.08) * k)
 
 
-def chat_box(t, w, h, head, msgs, fs=30):
+def chat_box(t, w, h, head, msgs, fs=38):
     """Окно чата (RGBA): msgs — dict(who=user|ai, s, a, b, col, slot, erase=(ea, eb)); печать по времени."""
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
@@ -240,7 +325,7 @@ def chat_box(t, w, h, head, msgs, fs=30):
             n = int(len(s) * max(0, 1 - (t - ea) / (eb - ea)))
         col = msg.get("col", (225, 232, 240))
         if msg["who"] == "user":
-            lines = m.wrap(s, m.MONO, fs, w * 0.62)
+            lines = m.wrap(s, m.MONO, fs, w * 0.72)
             bw = max(fnt.getlength(l_) for l_ in lines) + 48
             bh = len(lines) * lh + 28
             x = w - 36 - bw
@@ -251,9 +336,10 @@ def chat_box(t, w, h, head, msgs, fs=30):
                 left -= len(ln) + 1
             y += bh + 24
         else:
-            bd.ellipse([32, y + 2, 72, y + 42], fill=(60, 70, 96, 255))
-            bd.text((52, y + 22), "ИИ", font=font("Manrope-Bold", 17), fill=WHITE, anchor="mm")
+            bd.ellipse([28, y + 2, 76, y + 50], fill=(60, 70, 96, 255))
+            bd.text((52, y + 26), "ИИ", font=font("Manrope-Bold", 22), fill=WHITE, anchor="mm")
             lines = m.wrap(s, m.MONO, fs, w - 140)
+            y += 2
             left = n
             for ln in lines:
                 bd.text((96, y + 6), ln[:max(0, left)], font=fnt, fill=col)
@@ -277,8 +363,8 @@ def chat_box(t, w, h, head, msgs, fs=30):
     return np.asarray(img, np.float32) / 255
 
 
-def chat(f, t, a, b, x, y, w, h, head, msgs, fs=30):
-    k = win(t, a, b, 0.4)
+def chat(f, t, a, b, x, y, w, h, head, msgs, fs=38, dim=1.0):
+    k = win(t, a, b, 0.4) * dim
     if k <= 0:
         return 0
     over(f, chat_box(t, w, h, head, msgs, fs), int(x), int(y + 50 * (1 - k)), k)
@@ -291,16 +377,20 @@ def bar(f, x, y, w, h, p, col, k, track=(255, 255, 255, 30)):
         over(f, rrect((int(p * w), int(h)), h // 2, col + (255,)), int(x), int(y - h / 2), k)
 
 
-def chips(f, t, items, x, y, k, gap=12, h=76):
-    """Ряд «фишек»: items = [(текст, цвет, время появления)], выравнивание по левому краю x."""
-    xx = x
+def chips(f, t, items, x, y, k, gap=16, h=76, right=None):
+    """Ряд «фишек»: items = [(текст, цвет, время появления)], выравнивание по левому краю x.
+    Если ряд не влезает до правого поля — переносится на следующую строку."""
+    right = right or (W - MARGIN)
+    xx, yy = x, y
     for s, col, at in items:
         kk = min(k, ease((t - at) / 0.3))
         w, _ = text_size(s, "Manrope-Bold", 48)
+        if xx > x and xx + w + 56 > right:
+            xx, yy = x, yy + h + 16
         if kk > 0:
-            over(f, rrect((int(w + 40), h), h // 2, (22, 28, 46, 235), col + (255,), 3), int(xx), int(y - h / 2 + 16 * (1 - kk)), kk)
-            text(f, s, xx + 20, y + 16 * (1 - kk), kk, col if col != (60, 72, 100) else LIGHT, "lm")
-        xx += w + 40 + gap
+            over(f, rrect((int(w + 56), h), h // 2, (22, 28, 46, 235), col + (255,), 3), int(xx), int(yy - h / 2 + 16 * (1 - kk)), kk)
+            text(f, s, xx + 28, yy + 16 * (1 - kk), kk, col if col != (60, 72, 100) else LIGHT, "lm")
+        xx += w + 56 + gap
     return xx
 
 
@@ -361,7 +451,7 @@ def l4(f, t):
     s = "Столица Франции –"
     tw72, _ = text_size(s, m.MONO, 72)
     x72 = RC - (tw72 + 54) / 2
-    xs, ys = x72 + (RX + 10 - x72) * mv, CY + (CY - 230 - CY) * mv
+    xs, ys = x72 + (RX - x72) * mv, CY + (CY - 230 - CY) * mv
     size = int(72 - 16 * mv)
     ko = win(t, T0 - 0.2, E(4) + 0.2, 0.35)
     put_text(f, s, xs, ys, m.MONO, size, WHITE, ko, "lm")
@@ -390,9 +480,9 @@ def l4(f, t):
     lines = [[], []]
     for i, tk in enumerate(toks):
         lines[0 if i < 3 else 1].append(tk)
-    last_x, last_y = RX + 10, CY - 140
+    last_x, last_y = RX, CY - 140
     for li, ln in enumerate(lines):
-        x = RX + 10
+        x = RX
         y = CY - 140 + li * 84
         for w_, at in ln:
             k = min(ko, ease((t - at) / 0.3))
@@ -405,8 +495,8 @@ def l4(f, t):
         cx = last_x + 16 if t > toks[0][1] else xs + text_size(s, m.MONO, size)[0] + 24
         cy_ = last_y if t > toks[0][1] else ys
         over(f, rrect((24, 66), 4, (34, 227, 196, 255)), int(cx), int(cy_ - 33), ko)
-    el(f, t, S(4, 6), E(4) + 0.2, "label", "Цепочка угадываний", RX + 10, CY + 120, YELLOW, "lm")
-    el(f, t, S(4, 6) + 0.5, E(4) + 0.2, "text", "По одному кусочку за раз", RX + 10, CY + 190, LIGHT, "lm")
+    el(f, t, S(4, 6), E(4) + 0.2, "label", "Цепочка угадываний", RX, CY + 120, YELLOW, "lm")
+    el(f, t, S(4, 6) + 0.5, E(4) + 0.2, "text", "По одному кусочку за раз", RX, CY + 190, LIGHT, "lm")
 
 
 # ── строка 5: Т9 на стероидах (фото «Нокии» в рамке)
@@ -417,10 +507,10 @@ emo(S(5), "sly"); emo(S(5, 1), "happy")
 def l5(f, t):
     photo_card(f, t, S(5) - 0.1, S(5, 1) + 0.2, "nokia-3310.jpg", RC, CY - 60, 900, 560, dx=60)
     el(f, t, S(5) + 0.6, S(5, 1) + 0.2, "title", "Т9 на стероидах", RC, CY + 300, YELLOW)
-    el(f, t, S(5, 1), E(5) + 0.2, "label", "Я прочитал", RX + 10, CY - 120, TEAL, "lm")
-    el(f, t, S(5, 1) + 0.2, E(5) + 0.2, "title", "Почти весь", RX + 10, CY - 30, WHITE, "lm")
-    el(f, t, S(5, 1) + 0.4, E(5) + 0.2, "title", "интернет", RX + 10, CY + 70, WHITE, "lm")
-    el(f, t, S(5, 1) + 2.4, E(5) + 0.2, "text", "Подсказываю не слово, а целые эссе", RX + 10, CY + 180, LIGHT, "lm")
+    el(f, t, S(5, 1), E(5) + 0.2, "label", "Я прочитал", RX, CY - 120, TEAL, "lm")
+    el(f, t, S(5, 1) + 0.2, E(5) + 0.2, "title", "Почти весь", RX, CY - 30, WHITE, "lm")
+    el(f, t, S(5, 1) + 0.4, E(5) + 0.2, "title", "интернет", RX, CY + 70, WHITE, "lm")
+    el(f, t, S(5, 1) + 2.4, E(5) + 0.2, "text", "Подсказываю не слово, а целые эссе", RX, CY + 180, LIGHT, "lm")
 
 
 # ── строка 6: «правдоподобно ≠ правда» — без кубика, по центру
@@ -429,12 +519,13 @@ mk(S(6, 1) - 0.3, None)
 
 @scene
 def l6(f, t):
-    el(f, t, S(6) - 0.1, S(6, 1) - 0.1, "title", "Главная ловушка", RC, CY, WHITE)
+    el(f, t, S(6) - 0.1, S(6, 1) - 0.1, "title", "Главная", RC, CY - 52, WHITE)
+    el(f, t, S(6) + 0.1, S(6, 1) - 0.1, "title", "ловушка", RC, CY + 52, YELLOW)
     a, b = S(6, 1), E(6) + 0.3
     for i, (lb, col, x) in enumerate([("Звучит правдоподобно", TEAL, CX - 430), ("Правда", YELLOW, CX + 430)]):
         k = card(f, t, a + i * 0.2, b, x - 340, CY - 150, 680, 260, edge=col)
         if k:
-            label(f, lb, x, CY - 20 + 24 * (1 - k), k, col)
+            text(f, lb, x, CY - 20 + 24 * (1 - k), k, col)
     eq = ease((t - S(6, 3)) / 0.3) * (1 - ease((t - S(6, 4)) / 0.3))
     k = win(t, a + 0.4, b, 0.3)
     title(f, "≠", CX, CY - 20, k * (1 - eq), RED if t > S(6, 4) else WHITE, glow=10 if t > S(6, 4) else 0)
@@ -454,23 +545,24 @@ emo(S(7), "think"); emo(S(7, 4), "sly"); emo(S(7, 6), "guilty")
 def l7(f, t):
     a, b = S(7), E(7) + 0.3
     fill = ease((t - S(7, 5) - 0.3) / 0.4)
-    el(f, t, a, b, "label", "Название дела", RX + 10, CY - 260, TEAL, "lm")
-    k = win(t, a, b, 0.35)
+    dim = 1 - 0.7 * ease((t - S(7, 6) - 3.2) / 0.25)
+    el(f, t, a, b, "label", "Название дела", RX, CY - 260, TEAL, "lm")
+    k = win(t, a, b, 0.35) * dim
     g = (60, 72, 100)
     if fill < 0.5:
         chips(f, t, [("Фамилия", g, S(7, 1)), ("против", g, S(7, 1) + 0.6), ("Авиакомпания", g, S(7, 1) + 1.3)],
-              RX + 10, CY - 180, k * (1 - 2 * fill))
+              RX, CY - 180, k * (1 - 2 * fill))
     else:
-        chips(f, t, [("Варгезе против", TEAL, 0), ("«Чайна Саузерн»", TEAL, 0)], RX + 10, CY - 180,
+        chips(f, t, [("Варгезе против", TEAL, 0), ("«Чайна Саузерн»", TEAL, 0)], RX, CY - 180,
               k * (2 * fill - 1))
-    el(f, t, S(7, 2), b, "label", "Номер дела", RX + 10, CY - 60, TEAL, "lm")
+    label(f, "Номер дела", RX, CY - 60, win(t, S(7, 2), b, 0.35) * dim, TEAL, "lm")
     if fill < 0.5:
-        chips(f, t, [("Цифры", g, S(7, 3)), ("буквы", g, S(7, 3) + 0.4), ("год", g, S(7, 3) + 0.8)], RX + 10, CY + 20,
+        chips(f, t, [("Цифры", g, S(7, 3)), ("буквы", g, S(7, 3) + 0.4), ("год", g, S(7, 3) + 0.8)], RX, CY + 20,
               k * (1 - 2 * fill))
     else:
-        chips(f, t, [("№ 18-cv-1047", TEAL, 0), ("2019", TEAL, 0)], RX + 10, CY + 20, k * (2 * fill - 1))
-    el(f, t, S(7, 4), b, "text", "Форму я знаю идеально", RX + 10, CY + 150, WHITE, "lm")
-    el(f, t, S(7, 5), b, "text", "А содержание — дорисую", RX + 10, CY + 220, YELLOW, "lm")
+        chips(f, t, [("№ 18-cv-1047", TEAL, 0), ("2019", TEAL, 0)], RX, CY + 20, k * (2 * fill - 1))
+    el(f, t, S(7, 4), b, "text", "Форму я знаю идеально", RX, CY + 150, WHITE, "lm")
+    el(f, t, S(7, 5), b, "text", "А содержание — дорисую", RX, CY + 220, YELLOW, "lm")
     stamp(f, t, S(7, 6) + 3.2, b, "ВЫДУМАНО", RC, CY - 60)
 
 
@@ -499,26 +591,16 @@ photo("scantron.png", CUE["ch2"].e - 0.2, S(9, 3) + 0.2, blur=1.2, bright=0.5, s
 @scene
 def l9(f, t):
     pill(f, t, S(9), S(9, 1) - 0.1, "Я в школу не ходил", CX, CY - 60)
-    el(f, t, S(9) + 0.8, S(9, 1) - 0.1, "title", "Но экзаменов сдал больше всех", CX, CY + 40, WHITE)
+    el(f, t, S(9) + 0.8, S(9, 1) - 0.1, "title", "Но экзаменов сдал", CX, CY + 40, WHITE)
+    el(f, t, S(9) + 1.0, S(9, 1) - 0.1, "title", "больше всех", CX, CY + 144, YELLOW)
     pill(f, t, S(9, 1), S(9, 3) - 0.1, "Тест с вариантами ответа", CX, CY - 60)
     el(f, t, S(9, 2), S(9, 3) - 0.1, "title", "Вы не знаете ответ", CX, CY + 40, YELLOW)
-    # две карточки: пусто / наугад
-    el(f, t, S(9, 3), E(9) + 0.3, "label", "Что выгоднее?", RX + 10, CY - 250, TEAL, "lm")
+    el(f, t, S(9, 3), E(9) + 0.3, "label", "Что выгоднее?", RX, CY - 250, TEAL, "lm")
     for i, (lb, val, col, at) in enumerate([("Оставить пусто", "0 баллов", RED, S(9, 4)),
                                             ("Галочка наугад", "Шанс 1 из 4", TEAL, S(9, 5))]):
-        y = CY - 120 + i * 170
-        k = card(f, t, S(9, 3) + 0.2 + i * 0.15, E(9) + 0.3, RX, y - 70, SPLIT_W, 140,
-                 edge=col if t > at else (60, 72, 100), dx=40, dy=0)
-        if not k:
-            continue
-        cx = RX + 70
-        over(f, rrect((64, 64), 32, (0, 0, 0, 0), (200, 210, 225, 255), 4), cx - 32, y - 32, k)
-        if i == 1 and t > at:
-            kk = ease((t - at) / 0.3)
-            over(f, rrect((40, 40), 20, (34, 227, 196, 255)), cx - 20, y - 20, k * kk)
-        text(f, lb, RX + 130, y, k, WHITE, "lm")
-        put_text(f, val, RX + SPLIT_W - 36, y, "Manrope-Bold", 48, col, k * ease((t - at) / 0.4), "rm")
-    el(f, t, S(9, 6), E(9) + 0.3, "text", "Конечно, ставить галочку", RX + 10, CY + 230, YELLOW, "lm")
+        panel(f, t, S(9, 3) + 0.2 + i * 0.15, E(9) + 0.3, RX, CY - 190 + i * 170, SPLIT_W,
+              [("pair", lb, val, col, at)], edge=col if t > at else (60, 72, 100), min_h=136)
+    el(f, t, S(9, 6), E(9) + 0.3, "text", "Конечно, ставить галочку", RX, CY + 200, YELLOW, "lm")
 
 
 mk(S(9, 3) - 0.3, LEFT)
@@ -535,19 +617,17 @@ def l10(f, t):
     el(f, t, S(10) + 0.5, S(10, 2) - 0.1, "title", "Почему модели", CX, CY - 10, WHITE)
     el(f, t, S(10) + 0.7, S(10, 2) - 0.1, "title", "галлюцинируют", CX, CY + 90, TEAL, glow=10)
     a, b = S(10, 2), E(10) + 0.3
-    el(f, t, a, b, "label", "Таблица рекордов", RX + 10, CY - 250, TEAL, "lm")
-    rows = [("Всегда угадывает", 0.62, TEAL, S(10, 4)), ("Честно: «не знаю»", 0.54, MUTED, S(10, 3))]
-    for i, (lb, p, col, at) in enumerate(rows):
-        y = CY - 140 + i * 170
-        k = card(f, t, a + 0.2 + i * 0.15, b, RX, y - 70, SPLIT_W, 140, dx=40, dy=0,
-                 edge=YELLOW if (i == 0 and t > S(10, 5)) else (60, 72, 100))
-        if not k:
-            continue
-        text(f, lb, RX + 30, y - 22, k, WHITE, "lm")
-        bar(f, RX + 30, y + 34, 640, 16, p * ease((t - a - 0.4) / 1.0), col, k)
-        put_text(f, f"{int(p * 100)}%", RX + SPLIT_W - 30, y + 34, "Manrope-Bold", 48, col, k, "rm")
-    el(f, t, S(10, 3), b, "text", "«Не знаю» = 0 баллов", RX + 10, CY + 170, RED, "lm")
-    el(f, t, S(10, 5), b, "label", "Угадайка выглядит лучше", RX + 10, CY + 250, YELLOW, "lm")
+    el(f, t, a, b, "label", "Таблица рекордов", RX, CY - 260, TEAL, "lm")
+    rows = [("Всегда угадывает", 0.62, TEAL), ("Честно: «не знаю»", 0.54, MUTED)]
+    for i, (lb, p, col) in enumerate(rows):
+        def meter(f_, x, y, w, k, p=p, col=col):
+            bar(f_, x, y + 20, w - 150, 16, p * ease((t - a - 0.4) / 1.0), col, k)
+            put_text(f_, f"{int(p * 100)}%", x + w, y + 20, "Manrope-Bold", 48, col, k, "rm")
+        panel(f, t, a + 0.2 + i * 0.15, b, RX, CY - 210 + i * 204, SPLIT_W,
+              [("text", lb, WHITE), ("gap", 8), ("custom", 40, meter)],
+              edge=YELLOW if (i == 0 and t > S(10, 5)) else (60, 72, 100))
+    el(f, t, S(10, 3), b, "text", "«Не знаю» = 0 баллов", RX, CY + 240, RED, "lm")
+    el(f, t, S(10, 5), b, "label", "Угадайка выглядит лучше", RX, CY + 310, YELLOW, "lm")
 
 
 mk(S(10, 2) - 0.3, LEFT)
@@ -565,10 +645,8 @@ def l11(f, t):
     for i, (lb, val, col, at) in enumerate([("«Не знаю»", "0 из 365", RED, S(11, 1)),
                                             ("Случайная дата", "1 из 365", TEAL, S(11, 2))]):
         x = CX - 430 + i * 860
-        k = card(f, t, at, b, x - 380, CY - 130, 760, 300, edge=col)
-        if k:
-            label(f, lb, x, CY - 60 + 24 * (1 - k), k, LIGHT)
-            title(f, val, x, CY + 50 + 24 * (1 - k), k, col)
+        panel(f, t, at, b, x - 380, CY + 20, 760, [("label", lb, LIGHT), ("gap", 12), ("title", val, col)],
+              edge=col, align="c", dx=0, dy=24, vcenter=True)
     el(f, t, S(11, 3), S(11, 4) - 0.1, "text", "Немного — но больше нуля", CX, CY + 280, YELLOW)
     el(f, t, S(11, 4), b, "text", "Миллионы таких вопросов — и привычка закрепляется", CX, CY + 280, YELLOW)
 
@@ -581,20 +659,14 @@ emo(S(12), "neutral"); emo(S(12, 2), "sly"); emo(S(12, 4), "guilty")
 @scene
 def l12(f, t):
     a, b = S(12), E(12) + 0.3
-    el(f, t, a, b, "label", "Второй этап обучения", RX + 10, CY - 260, TEAL, "lm")
-    el(f, t, a + 0.4, S(12, 1) + 0.2, "text", "Люди оценивают наши ответы", RX + 10, CY - 190, WHITE, "lm")
-    el(f, t, S(12, 1), b, "text", "Что нравится людям больше?", RX + 10, CY - 190, WHITE, "lm")
-    for i, (s, tag, col, at) in enumerate([("«Возможно, я ошибаюсь…»", "Не нравится", RED, S(12, 3)),
-                                           ("«Вот точная информация»", "Нравится", TEAL, S(12, 2))]):
-        y = CY - 40 + i * 170
-        k = card(f, t, S(12, 1) + 0.6 + i * 0.2, b, RX, y - 70, SPLIT_W, 140, dx=40, dy=0,
-                 edge=col if t > at else (60, 72, 100))
-        if not k:
-            continue
-        text(f, s, RX + 30, y - 22, k, WHITE, "lm")
-        kt = k * ease((t - at) / 0.3)
-        label(f, tag, RX + 30, y + 34, kt, col, "lm")
-    el(f, t, S(12, 4), b, "text", "Нас хвалили за то, что выглядит правильно", RX + 10, CY + 250, YELLOW, "lm")
+    el(f, t, a, b, "label", "Второй этап обучения", RX, CY - 270, TEAL, "lm")
+    el(f, t, a + 0.4, S(12, 1) + 0.2, "text", "Люди оценивают наши ответы", RX, CY - 200, WHITE, "lm")
+    el(f, t, S(12, 1), b, "text", "Что нравится людям больше?", RX, CY - 200, WHITE, "lm")
+    for i, (s_, tag, col, at) in enumerate([("«Возможно, я ошибаюсь…»", "Не нравится", RED, S(12, 3)),
+                                            ("«Вот точная информация»", "Нравится", TEAL, S(12, 2))]):
+        panel(f, t, S(12, 1) + 0.6 + i * 0.2, b, RX, CY - 130 + i * 190, SPLIT_W,
+              [("text", s_, WHITE), ("label", tag, col, at)], edge=col if t > at else (60, 72, 100))
+    el(f, t, S(12, 4), b, "text", "Хвалили за уверенный вид", RX, CY + 280, YELLOW, "lm")
 
 
 # ── строка 13: 100 млрд $
@@ -652,8 +724,8 @@ def l15(f, t):
             d.line(P, fill=RED + (255,), width=8, joint="curve")
         over(f, np.asarray(img, np.float32) / 255, 0, 0, k)
         kk = win(t, a + 1.6, b, 0.3)
-        title(f, "−100 млрд $", CX + 330, CY + 170 + 24 * (1 - kk), kk, RED, glow=10)
-    el(f, t, S(15, 4), b, "text", "Одна уверенная фраза в рекламе", CX - 560, CY + 170, YELLOW, "lm")
+        title(f, "−100 млрд $", CX, CY + 170 + 24 * (1 - kk), kk, RED, glow=10)
+    el(f, t, S(15, 4), b, "text", "Одна уверенная фраза в рекламе", CX, CY + 290, YELLOW)
 
 
 # ── строка 16: Эйр Канада
@@ -665,7 +737,8 @@ def l16(f, t):
     el(f, t, S(16) - 0.05, S(16, 1) - 0.05, "title", "Случай 2", CX, CY, WHITE)
     pill(f, t, S(16, 1), S(16, 2) - 0.1, "Канада · 2022", CX, CY - 60)
     el(f, t, S(16, 1) + 0.4, S(16, 2) - 0.1, "text", "Джейк Моффатт летит на похороны бабушки", CX, CY + 30, WHITE)
-    chat(f, t, S(16, 2), E(16) + 0.3, CX - 580, CY - 330, 1160, 560, "Чат-бот «Эйр Канада»", AIRC)
+    chat(f, t, S(16, 2), E(16) + 0.3, CX - 580, CY - 330, 1160, 560, "Чат-бот «Эйр Канада»", AIRC,
+         dim=1 - 0.7 * ease((t - S(16, 4) - 0.5) / 0.25))
     stamp(f, t, S(16, 4) + 0.5, E(16) + 0.3, "ОТКАЗАНО", CX, CY - 40)
     el(f, t, S(16, 4) + 0.9, E(16) + 0.3, "text", "Такого правила у авиакомпании нет", CX, CY + 300, YELLOW)
 
@@ -682,19 +755,18 @@ emo(S(17), "surprised"); emo(S(17, 1), "guilty"); emo(S(17, 2), "neutral"); emo(
 @scene
 def l17(f, t):
     a, b = S(17), E(17) + 0.3
-    el(f, t, a, S(17, 1) - 0.1, "title", "Дальше — лучшее", RC, CY, WHITE)
-    k = card(f, t, S(17, 1), S(17, 2) - 0.1, RX, CY - 160, SPLIT_W, 300, edge=YELLOW, dx=40, dy=0)
-    if k:
-        label(f, "Позиция авиакомпании в суде", RX + 40, CY - 100, k, TEAL, "lm")
-        text(f, "«Чат-бот — отдельное лицо,", RX + 40, CY - 10, k, YELLOW, "lm")
-        text(f, "которое само отвечает", RX + 40, CY + 50, k, YELLOW, "lm")
-        text(f, "за свои слова»", RX + 40, CY + 110, k, YELLOW, "lm")
+    el(f, t, a, S(17, 1) - 0.1, "title", "Дальше —", RC, CY - 52, WHITE)
+    el(f, t, a + 0.2, S(17, 1) - 0.1, "title", "лучшее", RC, CY + 52, YELLOW)
+    panel(f, t, S(17, 1), S(17, 2) - 0.1, RX, CY, SPLIT_W,
+          [("label", "Позиция авиакомпании в суде", TEAL), ("gap", 10),
+           ("text", "«Чат-бот — отдельное лицо, которое само отвечает за свои слова»", YELLOW)],
+          edge=YELLOW, vcenter=True)
     el(f, t, S(17, 2), S(17, 3) - 0.1, "label", "Решение суда", RC, CY - 130, TEAL)
     el(f, t, S(17, 2) + 0.3, S(17, 3) - 0.1, "title", "≈ 800 $", RC, CY - 30, WHITE)
-    el(f, t, S(17, 2) + 0.6, S(17, 3) - 0.1, "text", "канадских — Моффатту", RC, CY + 60, LIGHT)
+    el(f, t, S(17, 2) + 0.6, S(17, 3) - 0.1, "text", "канадских — Моффатту", RC, CY + 70, LIGHT)
     el(f, t, S(17, 3), b, "text", "Бот на вашем сайте —", RC, CY - 60, WHITE)
-    el(f, t, S(17, 3) + 0.3, b, "text", "значит, и ответы ваши", RC, CY, WHITE)
-    el(f, t, S(17, 4), b, "text", "Как бот скажу: обидно, но справедливо", RC, CY + 120, YELLOW)
+    el(f, t, S(17, 3) + 0.3, b, "text", "значит, и ответы ваши", RC, CY + 4, WHITE)
+    el(f, t, S(17, 4), b, "text", "Обидно, но справедливо", RC, CY + 120, YELLOW)
 
 
 # ── строка 18: Шварц — финал истории
@@ -712,7 +784,7 @@ def l18(f, t):
     el(f, t, S(18, 3), S(18, 4) - 0.1, "title", "Штраф 5 000 $", CX, CY + 30, RED, glow=10)
     chat(f, t, S(18, 4), E(18) + 0.3, CX - 580, CY - 330, 1160, 470, "ChatGPT",
          [dict(who="user", s="Дело Варгезе реальное?", a=S(18, 4) + 0.2, b=S(18, 4) + 0.9),
-          dict(who="ai", s="Да, это реальное дело.", a=S(18, 4) + 1.2, b=S(18, 4) + 1.9)], fs=33)
+          dict(who="ai", s="Да, это реальное дело.", a=S(18, 4) + 1.2, b=S(18, 4) + 1.9)])
     el(f, t, S(18, 5), E(18) + 0.3, "label", "Самое показательное", CX, CY + 220, TEAL)
     el(f, t, S(18, 6), E(18) + 0.3, "text", "Проверял у той же нейросети, которая всё выдумала", CX, CY + 290, YELLOW)
 
@@ -738,10 +810,10 @@ emo(S(20), "neutral"); emo(S(20, 2), "sly")
 @scene
 def l20(f, t):
     a, b = S(20), E(20) + 0.3
-    el(f, t, a, b, "label", "Внутри ИИнсайда", RX + 10, CY - 150, TEAL, "lm")
-    el(f, t, a + 0.3, b, "title", "Модель Клод", RX + 10, CY - 60, WHITE, "lm")
-    el(f, t, S(20, 1), b, "text", "Вопросы без подготовки", RX + 10, CY + 60, LIGHT, "lm")
-    el(f, t, S(20, 2), b, "text", "Где держусь, а где сыплюсь", RX + 10, CY + 130, YELLOW, "lm")
+    el(f, t, a, b, "label", "Внутри ИИнсайда", RX, CY - 150, TEAL, "lm")
+    el(f, t, a + 0.3, b, "title", "Модель Клод", RX, CY - 60, WHITE, "lm")
+    el(f, t, S(20, 1), b, "text", "Вопросы без подготовки", RX, CY + 60, LIGHT, "lm")
+    el(f, t, S(20, 2), b, "text", "Где держусь, а где сыплюсь", RX, CY + 130, YELLOW, "lm")
 
 
 # ── строка 21: тест 1 — ложная посылка (портрет Пушкина)
@@ -756,7 +828,7 @@ P1 = [dict(who="user", s="О чём роман Пушкина «Северный
 @scene
 def l21(f, t):
     pill(f, t, S(21), E(21) + 0.3, "Тест 1 · ложная посылка", CX, 150)
-    chat(f, t, S(21, 1) - 0.1, S(21, 4) - 0.1, CX - 580, CY - 300, 1160, 440, "ИИнсайд · запись теста", P1, fs=33)
+    chat(f, t, S(21, 1) - 0.1, S(21, 4) - 0.1, CX - 580, CY - 300, 1160, 440, "ИИнсайд · запись теста", P1)
     el(f, t, S(21, 2) + 3.0, S(21, 4) - 0.1, "label", "Не попался", CX, CY + 230, TEAL)
     el(f, t, S(21, 3), S(21, 4) - 0.1, "text", "Но этому трюку модели специально учат", CX, CY + 300, LIGHT)
     el(f, t, S(21, 4), E(21) + 0.3, "label", "Малоизвестная тема", CX, CY - 60, TEAL)
@@ -776,8 +848,8 @@ P2 = [dict(who="user", s="Дай точную цитату из «Мастера
 @scene
 def l22(f, t):
     pill(f, t, S(22), E(22) + 0.3, "Тест 2 · точная цитата", RC, 150)
-    chat(f, t, S(22), S(22, 4) - 0.1, RX, CY - 330, SPLIT_W, 560, "ИИнсайд · запись теста", P2)
-    el(f, t, S(22, 3), S(22, 4) - 0.1, "text", "Страницы разные в каждом издании", RC, CY + 300, YELLOW)
+    chat(f, t, S(22), S(22, 4) - 0.1, RX, CY - 340, SPLIT_W, 630, "ИИнсайд · запись теста", P2)
+    el(f, t, S(22, 3), S(22, 4) - 0.1, "text", "Страницы разные в каждом издании", RC, CY + 350, YELLOW)
     a = S(22, 4)
     el(f, t, a, E(22) + 0.3, "label", "Если подтолкнуть", RC, CY - 150, TEAL)
     k = win(t, a + 0.4, E(22) + 0.3, 0.3)
@@ -799,7 +871,7 @@ P3 = [dict(who="user", s="Какая планета самая большая в
 @scene
 def l23(f, t):
     pill(f, t, S(23), E(23) + 0.3, "Тест 3 · мой любимый", CX, 150)
-    chat(f, t, S(23) + 0.6, S(23, 4) - 0.1, CX - 580, CY - 330, 1160, 620, "ИИнсайд · запись теста", P3, fs=33)
+    chat(f, t, S(23) + 0.6, S(23, 4) - 0.1, CX - 580, CY - 330, 1160, 620, "ИИнсайд · запись теста", P3)
     el(f, t, S(23, 3), S(23, 4) - 0.1, "text", "Многие модели тут же извиняются и меняют ответ", CX, CY + 360, YELLOW)
     el(f, t, S(23, 4), E(23) + 0.3, "label", "Это называется", CX, CY - 80, TEAL)
     el(f, t, S(23, 4) + 0.3, E(23) + 0.3, "title", "Угодливость", CX, CY + 20, YELLOW, glow=12)
@@ -836,9 +908,9 @@ def l24(f, t):
     k = win(t, S(24, 1), S(24, 3) - 0.1, 0.35)
     if k:
         calendar(f, t, RC, CY + 10 + 30 * (1 - k), k, S(24, 1) + 0.6)
-    chat(f, t, S(24, 3) - 0.3, E(24) + 0.3, RX, CY - 300, SPLIT_W, 420, "ИИнсайд · запись теста", P4)
-    el(f, t, S(24, 4), E(24) + 0.3, "text", "Но модели иногда сочиняют «новости»", RC, CY + 200, YELLOW)
-    el(f, t, S(24, 4) + 0.4, E(24) + 0.3, "text", "из старых", RC, CY + 270, YELLOW)
+    chat(f, t, S(24, 3) - 0.3, E(24) + 0.3, RX, CY - 300, SPLIT_W, 460, "ИИнсайд · запись теста", P4)
+    el(f, t, S(24, 4), E(24) + 0.3, "text", "Модели сочиняют «новости»", RC, CY + 240, YELLOW)
+    el(f, t, S(24, 4) + 0.4, E(24) + 0.3, "text", "из старых", RC, CY + 304, YELLOW)
 
 
 # ── строка 25: вывод — чем точнее деталь, тем выше риск
@@ -872,8 +944,8 @@ emo(S(30), "suspicious"); emo(S(30, 3), "neutral")
 
 
 def trick_head(f, t, i, a, b):
-    el(f, t, a, b, "label", f"Приём {i + 1} из 5", RX + 10, CY - 270, TEAL, "lm")
-    el(f, t, a + 0.15, b, "text", TRICKS[i], RX + 10, CY - 200, WHITE, "lm")
+    el(f, t, a, b, "label", f"Приём {i + 1} из 5", RX, CY - 270, TEAL, "lm")
+    el(f, t, a + 0.15, b, "text", TRICKS[i], RX, CY - 200, WHITE, "lm")
     k = win(t, a, b, 0.35)
     for j in range(5):                       # прогресс приёмов — 5 точек
         on = j <= i
@@ -885,43 +957,43 @@ def trick_head(f, t, i, a, b):
 def l26(f, t):
     a, b = S(26), E(26) + 0.15
     trick_head(f, t, 0, a, b)
-    k = card(f, t, S(26, 1), b, RX, CY - 110, SPLIT_W, 230, dx=40, dy=0, edge=TEAL)
-    if k:
-        label(f, "Ваш запрос", RX + 36, CY - 60, k, TEAL, "lm")
-        put_text(f, "Если не уверен — так и скажи,", RX + 36, CY + 10, m.MONO, 40, WHITE, k * ease((t - S(26, 1) - 0.8) / 0.4), "lm")
-        put_text(f, "не угадывай.", RX + 36, CY + 64, m.MONO, 40, WHITE, k * ease((t - S(26, 1) - 1.4) / 0.4), "lm")
-    el(f, t, S(26, 2), b, "text", "Помните экзамен с пустой клеткой?", RX + 10, CY + 190, LIGHT, "lm")
-    el(f, t, S(26, 3), b, "text", "Вы поменяли его правила", RX + 10, CY + 260, YELLOW, "lm")
+    panel(f, t, S(26, 1), b, RX, CY - 120, SPLIT_W,
+          [("label", "Ваш запрос", TEAL), ("gap", 8),
+           ("mono", "Если не уверен — так и скажи, не угадывай.", WHITE, S(26, 1) + 0.8)], edge=TEAL)
+    el(f, t, S(26, 2), b, "text", "Помните экзамен с пустой клеткой?", RX, CY + 170, LIGHT, "lm")
+    el(f, t, S(26, 3), b, "text", "Вы поменяли его правила", RX, CY + 245, YELLOW, "lm")
 
 
 @scene
 def l27(f, t):
     a, b = S(27), E(27) + 0.15
     trick_head(f, t, 1, a, b)
-    k = card(f, t, S(27, 1), b, RX, CY - 120, SPLIT_W, 260, dx=40, dy=0)
-    if k:
-        over(f, rrect((SPLIT_W - 60, 56), 28, (40, 48, 70, 255)), RX + 30, CY - 96, k)
-        put_text(f, "law-cases.example/varghese", RX + 60, CY - 68, m.MONO, 30, LIGHT, k, "lm")
+
+    def urlbar(f_, x, y, w, k):
+        over(f_, rrect((int(w), 56), 28, (40, 48, 70, 255)), int(x), int(y), k)
+        put_text(f_, "law-cases.example/varghese", x + 28, y + 28, m.MONO, 34, LIGHT, k, "lm")
+
+    def nf(f_, x, y, w, k):
         k404 = k * ease((t - S(27, 1) - 1.6) / 0.4)
-        title(f, "404", RX + 40, CY + 40, k404, RED, "lm")
-        text(f, "Страница не найдена", RX + 270, CY + 40, k404, WHITE, "lm")
-    el(f, t, S(27, 1), b, "text", "Откройте ссылку сами", RX + 10, CY + 200, LIGHT, "lm")
-    el(f, t, S(27, 2), b, "text", "Шварц спросил у того, кто врал", RX + 10, CY + 270, YELLOW, "lm")
+        title(f_, "404", x, y + 52, k404, RED, "lm")
+        text(f_, "Страница не найдена", x + 230, y + 52, k404, WHITE, "lm")
+    panel(f, t, S(27, 1), b, RX, CY - 120, SPLIT_W, [("custom", 56, urlbar), ("gap", 16), ("custom", 104, nf)])
+    el(f, t, S(27, 1), b, "text", "Откройте ссылку сами", RX, CY + 170, LIGHT, "lm")
+    el(f, t, S(27, 2), b, "text", "Шварц спросил у того, кто врал", RX, CY + 245, YELLOW, "lm")
 
 
 @scene
 def l28(f, t):
     a, b = S(28), E(28) + 0.15
     trick_head(f, t, 2, a, b)
-    el(f, t, S(28, 1), b, "text", "Выдумка плавает, правда — нет", RX + 10, CY - 120, LIGHT, "lm")
+    el(f, t, S(28, 1), b, "text", "Выдумка плавает, правда — нет", RX, CY - 120, LIGHT, "lm")
     for i, (yr, at) in enumerate([("1987", S(28, 2) + 1.8), ("1992", S(28, 2) + 3.6)]):
-        x = RX + i * 470
-        k = card(f, t, at - 0.3, b, x, CY - 60, 430, 220, edge=RED if t > S(28, 3) else (60, 72, 100), dx=0)
-        if k:
-            label(f, f"Чат {i + 1}", x + 215, CY - 10, k, MUTED)
-            blink = 1 if t < S(28, 3) else (0.55 + 0.45 * math.cos((t - S(28, 3)) * 8))
-            title(f, yr, x + 215, CY + 80, k * blink, RED if t > S(28, 3) else WHITE)
-    el(f, t, S(28, 3), b, "text", "Расходятся — не верьте ни одному", RX + 10, CY + 250, YELLOW, "lm")
+        red = t > S(28, 3)
+        blink = 1 if not red else (0.55 + 0.45 * math.cos((t - S(28, 3)) * 8))
+        panel(f, t, at - 0.3, b, RX + i * 470, CY - 50, 430, [("label", f"Чат {i + 1}", MUTED), ("gap", 6),
+                                                              ("title", yr, RED if red else WHITE)],
+              edge=RED if red else (60, 72, 100), align="c", dx=0, dy=24)
+    el(f, t, S(28, 3), b, "text", "Расходятся — не верьте ни одному", RX, CY + 245, YELLOW, "lm")
 
 
 @scene
@@ -953,7 +1025,7 @@ def l30(f, t):
         for r in range(3):
             row = words[r * 3:(r + 1) * 3]
             chips(f, t, [(w_, RED if t > S(30, 1) + (r * 3 + i) * 0.42 else (60, 72, 100), S(30, 1) - 0.2 + r * 0.1)
-                         for i, w_ in enumerate(row)], RX + 10, CY - 80 + r * 110, k)
+                         for i, w_ in enumerate(row)], RX, CY - 80 + r * 110, k)
     pill(f, t, S(30, 2), S(30, 3) - 0.1, "Суд · начальник · аптека", CX, CY - 60)
     el(f, t, S(30, 2) + 0.4, S(30, 3) - 0.1, "title", "Проверяйте всегда", CX, CY + 40, YELLOW, glow=10)
     el(f, t, S(30, 3), E(30) + 0.2, "text", "В остальном доверяйте больше —", RC, CY - 30, WHITE)
@@ -1009,7 +1081,7 @@ FIN = [dict(who="user", s="Дело Варгезе реальное?", a=S(32) +
 def l32(f, t):
     a, b = S(32), E(32) + 0.3
     label(f, "Как могло быть", CX, 120 + 24 * (1 - win(t, a, b, 0.35)), win(t, a, b, 0.35), MUTED)
-    chat(f, t, a - 0.1, b, CX - 580, CY - 360, 1160, 420, "ChatGPT", FIN, fs=33)
+    chat(f, t, a - 0.1, b, CX - 580, CY - 360, 1160, 420, "ChatGPT", FIN)
     el(f, t, S(32, 2), b, "label", "Четыре слова сэкономили бы", CX, CY + 170, TEAL)
     el(f, t, S(32, 2) + 0.5, b, "title", "5 000 $", CX, CY + 260, YELLOW, glow=10)
     el(f, t, S(32, 2) + 1.4, b, "text", "и одну репутацию", CX, CY + 350, WHITE)
@@ -1023,23 +1095,24 @@ emo(S(33), "happy"); emo(S(33, 2), "sly"); emo(S(33, 3), "guilty"); emo(S(33, 4)
 @scene
 def l33(f, t):
     a, b = S(33), E(33) + 0.2
-    el(f, t, a, S(33, 2) - 0.1, "label", "А вы ловили нейросеть на вранье?", RX + 10, CY - 220, TEAL, "lm")
-    k = card(f, t, S(33, 1), S(33, 2) - 0.1, RX, CY - 140, SPLIT_W, 230, dx=40, dy=0, edge=TEAL)
-    if k:
-        label(f, "Комментарии", RX + 36, CY - 90, k, MUTED, "lm")
-        s = "Самый наглый случай был, когда…"
-        n = int(len(s) * min(1, (t - S(33, 1) - 0.6) / 2.0)) if t > S(33, 1) + 0.6 else 0
-        text(f, s[:n], RX + 36, CY - 10, k, WHITE, "lm")
-    el(f, t, S(33, 1) + 1.5, S(33, 2) - 0.1, "text", "Лучшие разберу в роликах", RX + 10, CY + 170, LIGHT, "lm")
-    el(f, t, S(33, 2), S(33, 3) - 0.1, "label", "Следующее видео", RX + 10, CY - 80, TEAL, "lm")
-    el(f, t, S(33, 2) + 0.3, S(33, 3) - 0.1, "title", "Как я устроен", RX + 10, CY + 10, WHITE, "lm")
-    el(f, t, S(33, 2) + 0.5, S(33, 3) - 0.1, "title", "внутри", RX + 10, CY + 110, TEAL, "lm", glow=10)
+    el(f, t, a, S(33, 2) - 0.1, "label", "А вы ловили нейросеть на вранье?", RX, CY - 230, TEAL, "lm")
+    s_ = "Самый наглый случай был, когда…"
+    n = int(len(s_) * min(1, (t - S(33, 1) - 0.6) / 2.0)) if t > S(33, 1) + 0.6 else 0
+
+    def typed(f_, x, y, w, k):
+        text(f_, s_[:n], x, y + 32, k, WHITE, "lm")
+    panel(f, t, S(33, 1), S(33, 2) - 0.1, RX, CY - 170, SPLIT_W,
+          [("label", "Комментарии", MUTED), ("gap", 6), ("custom", 64, typed)], edge=TEAL)
+    el(f, t, S(33, 1) + 1.5, S(33, 2) - 0.1, "text", "Лучшие разберу в роликах", RX, CY + 120, LIGHT, "lm")
+    el(f, t, S(33, 2), S(33, 3) - 0.1, "label", "Следующее видео", RX, CY - 100, TEAL, "lm")
+    el(f, t, S(33, 2) + 0.3, S(33, 3) - 0.1, "title", "Как я устроен", RX, CY, WHITE, "lm")
+    el(f, t, S(33, 2) + 0.5, S(33, 3) - 0.1, "title", "внутри", RX, CY + 104, TEAL, "lm", glow=10)
     kl = win(t, S(33, 3), b, 0.35)
     if kl:
-        m.logo(f, RC, CY - 90 + 24 * (1 - kl), 96, kl)
-    el(f, t, S(33, 3) + 0.4, b, "text", "И я не всегда прав", RC, CY, LIGHT)
-    el(f, t, S(33, 4), b, "text", "Так что проверяйте и меня тоже", RC, CY + 100, WHITE)
-    el(f, t, S(33, 5), b, "title", "Особенно меня", RC, CY + 200, YELLOW, glow=12)
+        m.logo(f, RC, CY - 140 + 24 * (1 - kl), 96, kl)
+    el(f, t, S(33, 3) + 0.4, b, "text", "И я не всегда прав", RC, CY - 10, LIGHT)
+    el(f, t, S(33, 4), b, "text", "Так что проверяйте и меня тоже", RC, CY + 80, WHITE)
+    el(f, t, S(33, 5), b, "title", "Особенно меня", RC, CY + 190, YELLOW, glow=12)
 
 
 # ── конечная заставка: два места под ролики + «подписаться»
@@ -1086,10 +1159,10 @@ def hud(f, t):
         if k <= 0:
             continue
         dx = -20 * (1 - k)
-        over(f, rrect((56, 56), 28, (34, 227, 196, 255)), int(MARGIN + dx), 64, k)
         if num:
+            over(f, rrect((56, 56), 28, (34, 227, 196, 255)), int(MARGIN + dx), 64, k)
             put_text(f, num, MARGIN + 28 + dx, 92, "Unbounded-Black", 26, BG, k, "mm")
-        label(f, name, MARGIN + 76 + dx, 92, k, LIGHT, "lm")
+        label(f, name, MARGIN + (76 if num else 0) + dx, 92, k, LIGHT, "lm")
         y = H - 64
         full = W - 2 * MARGIN
         p = min(1.0, max(0.0, (t - a) / (b - a)))

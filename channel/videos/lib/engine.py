@@ -81,12 +81,18 @@ def over(dst, rgba, x, y, k=1.0):
     dst[y0:y1, x0:x1] = dst[y0:y1, x0:x1] * (1 - a) + s[..., :3] * a
 
 
+VREF = "ЙЁДАру"   # эталон высоты строки (верх Й/Ё, низ р/у)
+
+
 @functools.lru_cache(None)
 def text_layer(text, fnt, size, color, glow=0, stroke=0):
     """RGBA-картинка строки текста (float), с необязательным свечением."""
     f = font(fnt, size)
     pad = glow * 3 + stroke + 8
-    l, t, r, b = f.getbbox(text)
+    l, _, r, _ = f.getbbox(text)
+    _, t, _, b = f.getbbox(VREF)          # высота — по шрифту, а не по буквам строки: ровная базовая линия
+    if not text.strip():
+        l, r = 0, 1
     img = Image.new("RGBA", (r - l + pad * 2, b - t + pad * 2), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     d.text((pad - l, pad - t), text, font=f, fill=color + (255,),
@@ -118,7 +124,9 @@ def put_text(frame, text, x, y, fnt="Manrope-Bold", size=48, color=WHITE, k=1.0,
 
 
 def text_size(text, fnt, size):
-    l, t, r, b = font(fnt, size).getbbox(text)
+    f = font(fnt, size)
+    l, _, r, _ = f.getbbox(text)
+    _, t, _, b = f.getbbox(VREF)
     return r - l, b - t
 
 

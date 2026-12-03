@@ -64,6 +64,28 @@ def lift(im, target=0.20):
 def cover(im, w, h):
     return ImageOps.fit(im, (w, h), Image.LANCZOS)
 
+BG_TARGET = 0.14   # median brightness of the blurred background behind framed pictures (zodiac look: 0.10-0.17)
+
+def bg_fill(im, w, h, blur=6):
+    """visible smoky background from the picture itself: blurred, graded, lifted until it reads (never near-black)"""
+    bg = cover(im, max(8, w // 8), max(8, h // 8)).filter(ImageFilter.GaussianBlur(blur)).resize((w, h), Image.BICUBIC)
+    bg = grade(ImageEnhance.Color(bg).enhance(0.8))
+    a = np.asarray(bg).astype(np.float32) / 255
+    med = float(np.median(a.mean(2)))
+    if med < BG_TARGET:
+        g = np.log(BG_TARGET) / np.log(max(med, 0.01))      # gamma that maps median -> target
+        a = a ** max(g, 0.3)
+    elif med > BG_TARGET * 1.6:
+        a = a * (BG_TARGET * 1.6 / med)
+    return Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8))
+
+def is_framed(src):
+    try:
+        im = ImageOps.exif_transpose(Image.open(src)); ar = im.width / im.height
+        return not (1.45 <= ar <= 2.05 and im.width >= 900)
+    except Exception:
+        return False
+
 def prep_still(src, out, scale=2):
     """compose image onto 16:9 canvas (cover if close to 16:9, otherwise fit on blurred bg)"""
     CW, CH = W * scale, H * scale
@@ -72,8 +94,7 @@ def prep_still(src, out, scale=2):
     if 1.45 <= ar <= 2.05 and im.width >= 900:
         canvas = cover(im, CW, CH)
     else:
-        bg = cover(im, CW // 8, CH // 8).filter(ImageFilter.GaussianBlur(6)).resize((CW, CH), Image.BICUBIC)
-        bg = ImageEnhance.Brightness(bg).enhance(0.35)
+        bg = bg_fill(im, CW, CH)
         mh, mw = int(CH * 0.86), int(CW * 0.86)
         fg = im.copy(); fg.thumbnail((mw, mh), Image.LANCZOS)
         if fg.height < mh * 0.7 and fg.width < mw * 0.7:   # small source: upscale
@@ -84,8 +105,9 @@ def prep_still(src, out, scale=2):
         sh = sh.filter(ImageFilter.GaussianBlur(30))
         x, y = (CW - fg.width) // 2, (CH - fg.height) // 2
         bg.paste(Image.new("RGB", sh.size, 0), (x - 60, y - 40), sh)
-        bg.paste(fg, (x, y)); canvas = bg
-    grade(canvas).save(out, quality=93)
+        ref = Image.new("RGB", (CW, CH), (40, 40, 40)); ref.paste(fg, (x, y))   # grade card in place (same vignette as before)
+        bg.paste(grade(ref).crop((x, y, x + fg.width, y + fg.height)), (x, y)); canvas = bg
+    (canvas if ar < 1.45 or ar > 2.05 or im.width < 900 else grade(canvas)).save(out, quality=93)
 
 def text_w(d, s, f):
     b = d.textbbox((0, 0), s, font=f); return b[2] - b[0]
@@ -224,8 +246,7 @@ def render_image(still, length, motion, out, cap=None):
 def duo_still(src, side, out):
     """blurred full-screen bg + image card on the side opposite the mascot"""
     im = lift(ImageOps.exif_transpose(Image.open(src)).convert("RGB"))
-    bg = cover(im, W, H).filter(ImageFilter.GaussianBlur(16))
-    bg = grade(ImageEnhance.Brightness(ImageEnhance.Color(bg).enhance(0.75)).enhance(0.85))
+    bg = bg_fill(im, W, H, blur=4)
     card = grade(im.copy()); card.thumbnail((int(W * 0.40), int(H * 0.74)), Image.LANCZOS)
     if card.width < W * 0.30 and card.height < H * 0.6:
         k = min(W * 0.40 / card.width, H * 0.74 / card.height); card = card.resize((int(card.width * k), int(card.height * k)), Image.LANCZOS)
@@ -276,6 +297,7 @@ def xfade_chain(clips, durs, out, kinds=None):
 
 def clip_key(s, length):
     tag = ["subpx1"] if s["type"] in ("image", "highlight", "still") else []
+    if s["type"] == "duo" or (s["type"] == "image" and is_framed(s["src"])): tag.append("bg2")
     return hashlib.md5(json.dumps([{k: v for k, v in s.items() if k != "t"}, round(length, 3)] + tag, sort_keys=True).encode()).hexdigest()[:10]
 
 def _prerender(job):

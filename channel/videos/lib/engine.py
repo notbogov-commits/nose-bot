@@ -2,7 +2,7 @@
 
 Всё рисуется кодом (Pillow + numpy), кадры уходят в ffmpeg.
 """
-import json, math, pathlib, subprocess, functools
+import json, math, os, pathlib, subprocess, functools
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
@@ -17,6 +17,27 @@ YELLOW = (255, 210, 63)
 RED = (255, 77, 109)
 WHITE = (242, 244, 248)
 MUTED = (140, 150, 170)
+# Цвета кубика (глаза, антенна, частицы) — меняются вместе с гаммой ролика
+EYE_WHITE, EYE_LINE, EYE_GLOW = (236, 252, 250), (190, 255, 245), (120, 255, 240)
+ANT_HALO, ANT_CORE = (200, 150, 255), (255, 240, 255)
+PART_COLS = ((235, 250, 255), (170, 245, 235))
+CUBE_HUE = 0                          # поворот оттенка кубика, градусы
+
+# Гамма ролика задаётся до импорта: PALETTE=warm → графит, чёрный, тёплый оранжевый (ролик 02).
+PALETTE = os.environ.get("PALETTE", "cold")
+if PALETTE == "warm":
+    BG = (13, 12, 12)
+    GRAPHITE = (34, 32, 31)
+    TEAL = (255, 140, 56)             # главный акцент — тёплый оранжевый (имя оставлено ради совместимости)
+    VIOLET = (214, 84, 44)            # второй акцент — глубокий медно-красный
+    YELLOW = (255, 206, 110)
+    RED = (255, 72, 96)
+    WHITE = (246, 242, 236)
+    MUTED = (154, 147, 140)
+    EYE_WHITE, EYE_LINE, EYE_GLOW = (255, 248, 238), (255, 226, 196), (255, 186, 120)
+    ANT_HALO, ANT_CORE = (255, 170, 90), (255, 244, 225)
+    PART_COLS = ((255, 246, 232), (255, 200, 150))
+    CUBE_HUE = 196                    # бирюза кубика (~188°) → оранжевый (~24°)
 
 # Сетка кадра: поля 120 px, всё выравнивается по этим линиям.
 MARGIN = 120
@@ -177,6 +198,30 @@ def background(seed=42, alpha=0.22, net_only=False):
 
 
 # ---------------------------------------------------------------- маскот
+def warm_cube(img):
+    """Перекраска кубика в тёплую гамму: бирюза → оранжевый, фиолетовая антенна → тёплый янтарь."""
+    import cv2
+    hsv = cv2.cvtColor(img.astype(np.float32), cv2.COLOR_RGB2HSV)
+    h = hsv[..., 0]
+    teal = (h > 130) & (h < 232)
+    vio = (h >= 232) & (h < 340)
+    h[teal] = np.clip(30 + (h[teal] - 188) * 0.35, 18, 40)
+    h[vio] = 38
+    hsv[..., 1] *= np.where(teal, 0.92, 0.8)
+    hsv[..., 2] = np.clip(hsv[..., 2] * 1.15, 0, 1)
+    return np.clip(cv2.cvtColor(hsv, cv2.COLOR_HSV2RGB), 0, 1)
+
+
+def hue_shift(img, deg, sat=1.0, val=1.0):
+    """Поворот оттенка float-RGB картинки (0..1) на deg градусов."""
+    import cv2
+    hsv = cv2.cvtColor(img.astype(np.float32), cv2.COLOR_RGB2HSV)
+    hsv[..., 0] = (hsv[..., 0] + deg) % 360
+    hsv[..., 1] = np.clip(hsv[..., 1] * sat, 0, 1)
+    hsv[..., 2] = hsv[..., 2] * val
+    return np.clip(cv2.cvtColor(hsv, cv2.COLOR_HSV2RGB), 0, 1)
+
+
 EMOTIONS = {
     #            look x, y    верх. веко  наклон  ниж. веко  размер  зрачок
     "neutral":   dict(lx=0.25, ly=0.0,  up=0.10, tilt=0,   lo=0.00, sc=1.00, pu=1.00),
@@ -207,6 +252,8 @@ class Mascot:
         base = np.asarray(Image.open(LIB / "rig" / "cube_base.png").convert("RGB"), np.float32) / 255
         corner = np.array([base[:40, :40].reshape(-1, 3).max(0)]) + 0.02
         self.base = np.clip((base - corner) * 1.12, 0, 1)            # чёрный фон = прозрачный
+        if CUBE_HUE:
+            self.base = warm_cube(self.base)
         c1, c2 = self.eyes
         self.tilt = math.degrees(math.atan2(c2["cy"] - c1["cy"], c2["cx"] - c1["cx"]))
         lum = self.base.max(2)
@@ -230,7 +277,7 @@ class Mascot:
         # маска глаза
         emask = Image.new("L", (Wd, Wd), 0)
         ImageDraw.Draw(emask).polygon(pts, fill=255)
-        white = Image.new("RGBA", (Wd, Wd), (236, 252, 250, 255))
+        white = Image.new("RGBA", (Wd, Wd), EYE_WHITE + (255,))
         # зрачок
         pd = ImageDraw.Draw(white)
         pw, ph = w * 0.50 * p["pu"], h * 0.54 * p["pu"]
@@ -270,7 +317,7 @@ class Mascot:
             d2 = ImageDraw.Draw(img)
             yb = cy + h * ss * 0.08
             d2.arc([cx - w / 2 * ss * 0.9, yb - h * ss * 0.25, cx + w / 2 * ss * 0.9, yb + h * ss * 0.25],
-                   15, 165, fill=(200, 255, 248, 255), width=7 * ss)
+                   15, 165, fill=EYE_LINE + (255,), width=7 * ss)
         elif up > 0.02:
             emk = np.asarray(emask) > 0
             line = Image.new("L", (Wd, Wd), 0)
@@ -278,14 +325,14 @@ class Mascot:
                 ImageDraw.Draw(line).line([(x0, y0), (x1, y1)], fill=255, width=5 * ss)
             ln = (np.asarray(line) > 0) & emk
             arr = np.asarray(img).copy()
-            arr[ln] = (190, 255, 245, 255)
+            arr[ln] = EYE_LINE + (255,)
             img = Image.fromarray(arr)
         img = img.resize((Wd // ss, Wd // ss), Image.LANCZOS)
         # мягкое свечение вокруг глаза
         a = np.asarray(img, np.float32) / 255
         glow = np.asarray(Image.fromarray((a[..., 3] * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(10)),
                           np.float32) / 255
-        rgb = a[..., :3] * a[..., 3:4] + (np.array((120, 255, 240)) / 255) * (glow * 0.35 * (1 - a[..., 3]))[..., None]
+        rgb = a[..., :3] * a[..., 3:4] + (np.array(EYE_GLOW) / 255) * (glow * 0.35 * (1 - a[..., 3]))[..., None]
         alpha = np.maximum(a[..., 3], glow * 0.35)
         out = Image.fromarray((np.dstack([rgb / np.maximum(alpha, 1e-4)[..., None], alpha]) * 255)
                               .clip(0, 255).astype(np.uint8), "RGBA")
@@ -307,8 +354,8 @@ class Mascot:
         out = self.base * (1 - ey[..., 3:4]) + ey[..., :3] * ey[..., 3:4]
         # антенна дышит голосом
         v = min(1.0, voice) ** 0.8
-        for rr, col, pw, amp in [(2.0 + 3.2 * v, (200, 150, 255), 2.2, 0.15 + 0.85 * v),   # ореол
-                                 (0.9 + 0.5 * v, (255, 240, 255), 1.6, 0.05 + 0.95 * v)]:  # горячая сердцевина
+        for rr, col, pw, amp in [(2.0 + 3.2 * v, ANT_HALO, 2.2, 0.15 + 0.85 * v),   # ореол
+                                 (0.9 + 0.5 * v, ANT_CORE, 1.6, 0.05 + 0.95 * v)]:  # горячая сердцевина
             g = radial(max(2, int(self.ant["r"] * rr)), col, pw)
             gx, gy = int(self.ant["cx"] - g.shape[1] / 2), int(self.ant["cy"] - g.shape[0] / 2)
             x0, y0 = max(0, gx), max(0, gy)
@@ -333,7 +380,7 @@ def _particles_init(n=70, seed=7):
                        vx=math.cos(ang) * sp, vy=math.sin(ang) * sp - 6,
                        wob=rnd.uniform(10, 40), ph=rnd.uniform(0, 6.28), per=rnd.uniform(5, 11),
                        a=0.35 + 0.45 * depth, tw=rnd.uniform(0.2, 0.6), twp=rnd.uniform(2, 6),
-                       col=(235, 250, 255) if rnd.random() < 0.75 else (170, 245, 235)))
+                       col=PART_COLS[0] if rnd.random() < 0.75 else PART_COLS[1]))
     return ps
 
 

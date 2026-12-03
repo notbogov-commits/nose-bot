@@ -963,7 +963,7 @@ def build_audio(total=None, extra=None, prefix="min1", amb=None):
     add(drone * np.minimum(1, tt / 2.0) * np.minimum(1, (DR - tt) / 1.0) * 0.06, 0)
     for j, (_, a_) in enumerate(STEPS):
         add(tone(740 + 110 * j, 0.15, 25, 0.07), a_)
-    add(noise(0.25, 18, 0.08, seed=3, lp=6) + tone(110, 0.3, 10, 0.12), STEPS[2][1])          # лай-удар
+    add(noise(0.3, 18, 0.08, seed=3, lp=6) + tone(110, 0.3, 10, 0.12), STEPS[2][1])          # лай-удар
     add(whoosh(0.6, 0.12, 4), S(0, 3) - 0.2)
     # рекорд: монетки
     for j in range(5):

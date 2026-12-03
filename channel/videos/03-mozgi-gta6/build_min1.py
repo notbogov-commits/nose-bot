@@ -385,6 +385,82 @@ def photo_bg(f, t, name, a, b, prm=None):
     return k
 
 
+# ---------------------------------------------------------------- плашки с кадрами ГТА 6 (видео и фото)
+CLIPS = HERE / "assets" / "clips"
+MW, MH = 960, 540
+
+
+@functools.lru_cache(None)
+def _clip(name):
+    broll.CACHE.mkdir(exist_ok=True)
+    out = broll.CACHE / f"g6_{name}.npy"
+    if not out.exists():
+        raw = subprocess.check_output(["ffmpeg", "-nostdin", "-v", "error", "-i", str(CLIPS / f"{name}.mp4"),
+                                       "-vf", f"fps={FPS},scale={MW}:{MH}:flags=area",
+                                       "-f", "rawvideo", "-pix_fmt", "rgb24", "-"])
+        np.save(out, np.frombuffer(raw, np.uint8).reshape(-1, MH, MW, 3))
+    return np.load(out, mmap_mode="r")
+
+
+@functools.lru_cache(16)
+def _still(name):
+    im = Image.open(HERE / "assets" / name).convert("RGB")
+    im.thumbnail((MW * 2, MH * 2))
+    return np.asarray(im)
+
+
+@functools.lru_cache(32)
+def _mask(w, h):
+    return rrect((w, h), 16, (255, 255, 255, 255))[..., 3:4]
+
+
+def _cover(img, w, h, pan=0.0):
+    ih, iw = img.shape[:2]
+    sc = max(w / iw, h / ih)
+    cw, ch = int(w / sc), int(h / sc)
+    x0 = int((iw - cw) * (0.5 + pan * 0.5))
+    y0 = (ih - ch) // 2
+    return cv2.resize(np.ascontiguousarray(img[y0:y0 + ch, x0:x0 + cw]), (w, h), interpolation=cv2.INTER_AREA)
+
+
+def media(f, t, a, b, name, x0, y0, w, h, cap=None, fade=0.4, dy=24, rate=1.0):
+    """Кадры ГТА 6 в рамке-плашке поверх фона: видео (имя без расширения) или фото (.jpg)."""
+    k = win(t, a, b, fade)
+    if k <= 0:
+        return
+    if name.endswith(".jpg"):
+        u = min(1.0, max(0.0, (t - a) / max(b - a, 0.1)))
+        fr = _cover(_still(name), int(w * 1.06), int(h * 1.06))
+        ox, oy = int(w * 0.06 * u), int(h * 0.03)
+        fr = fr[oy:oy + h, ox:ox + w].astype(np.float32) / 255
+    else:
+        arr = _clip(name)
+        n = len(arr)
+        per = 2 * (n - 1)
+        u = ((t - a) * FPS * rate) % per            # «маятник», если показ дольше клипа
+        i = int(u if u < n else per - u)
+        fr = _cover(arr[min(i, n - 1)], w, h).astype(np.float32) / 255
+    # цветокор под тему
+    if THEME[0] == "orig":
+        g = fr.mean(2, keepdims=True)
+        fr = (g + (fr - g) * 0.85) * np.array((0.95, 1.0, 1.05), np.float32)
+    else:
+        fr = fr * np.array((1.06, 0.95, 1.0), np.float32) + (1 - fr) * np.array(PINK, np.float32) / 255 * 0.07
+    fr = np.clip(fr, 0, 1)
+    yy = int(y0 + dy * (1 - k))
+    over(f, rrect((w + 36, h + 36), 30, (0, 0, 0, 120)), int(x0 - 18), yy - 10, k * 0.8)   # тень
+    over(f, np.concatenate([fr, _mask(w, h)], 2), int(x0), yy, k)
+    e_ = TH["edge"] if THEME[0] == "orig" else A()
+    over(f, plate(int(w), int(h), (0, 0, 0, 0), e_, THEME[0]), int(x0), yy, k)
+    if cap:
+        cw = text_size(cap.upper(), "Manrope-Bold", 34)[0] + 48
+        over(f, plate(int(cw), 60, TH["fill"], e_, THEME[0]), int(x0 + 20), yy + h - 80, k)
+        label(f, cap, x0 + 20 + cw / 2, yy + h - 50, k, WHITE)
+
+
+BIG = (80, CY - 214, 760, 428)                 # большая плашка слева: x0, y0, w, h
+
+
 # ---------------------------------------------------------------- кубик: две версии
 M0 = Mascot(pad=140)                     # фирменный бирюзовый
 M1 = Mascot(pad=140)                     # закатный
@@ -398,14 +474,14 @@ def vice_cube(img):
     yy = np.mgrid[0:img.shape[0], 0:img.shape[1]][0] / img.shape[0]
     tgt = (322 + yy * 70) % 360                 # сверху розовый → снизу персик
     h[teal] = tgt[teal]
-    h[vio] = 185
-    hsv[..., 2] = np.clip(hsv[..., 2] * 1.12, 0, 1)
+    h[vio] = 38                                 # антенна — тёплое закатное солнце
+    hsv[..., 2] = np.where(vio, hsv[..., 2] * 0.95, np.clip(hsv[..., 2] * 1.12, 0, 1))
     return np.clip(cv2.cvtColor(hsv, cv2.COLOR_HSV2RGB), 0, 1)
 
 
 M1.base = vice_cube(M1.base)
 _EYES = {"orig": (en.EYE_WHITE, en.EYE_LINE, en.EYE_GLOW, en.ANT_HALO, en.ANT_CORE),
-         "vice": ((255, 246, 250), (255, 210, 232), (255, 120, 190), CYAN, (225, 255, 250))}
+         "vice": ((255, 246, 250), (255, 210, 232), (255, 120, 190), (255, 170, 90), (255, 226, 170))}
 ENV = None
 
 
@@ -454,7 +530,7 @@ def mascot_frame(frame, t, cx, cy, size, track, k=1.0, appear=None):
 
 LEFT = (SPLIT_L, CY, 520)
 CENTER = (CX, CY - 80, 520)
-MK = [(LINE[2].s, CENTER), (S(2, 3) - 0.2, LEFT), (S0, None), (S(7) - 0.4, LEFT)]
+MK = [(LINE[2].s, CENTER), (S(2, 3) - 0.2, LEFT), (S0, None), (S(7) - 0.4, LEFT), (S(7, 2) - 0.9, None)]
 EMO = sorted([(0, "surprised"), (S(2, 1), "think"), (S(2, 2), "sly"), (S(2, 3), "determined"),
               (S(2, 5), "sly"), (S(2, 6), "happy"),
               (S(3), "happy"), (S(3, 2), "neutral"), (S(3, 3), "determined"), (S(3, 4), "sly"),
@@ -493,6 +569,8 @@ def draw_mascot(f, t):
         return
     r = mascot_pose(t) or (CENTER, 1.0)
     (x, y, s), k = r
+    if k <= 0.01:
+        return
     mascot_frame(f, t, x, y, int(s), EMO, k, appear=LINE[2].s - 0.05 if t < LINE[2].s + 1 else None)
 
 
@@ -505,7 +583,7 @@ def logo(frame, cx, cy, size, k=1.0, glow=14):
 
 
 # ---------------------------------------------------------------- хук: сцена с собакой
-STEPS = [("Вы смотрите на мужчину с собакой", S(0) + 0.3), ("Ему это не нравится", S(0, 1)),
+STEPS = [("Смотрите на мужчину с собакой", S(0) + 0.3), ("Ему это не нравится", S(0, 1)),
          ("Он спускает собаку", S(0, 2)), ("Вы бежите", WT(0, 2, "вы бежите"))]
 
 
@@ -524,12 +602,14 @@ def step_rows(f, x, y, w, k):
 
 def hook(f, t):
     a, b = S(0) - 0.2, S(0, 3) - 0.3
-    panel(f, t, a, b, CX - 520, CY, 1040, [("label", "Сцена", None), ("gap", 8), ("custom", 4 * 92, step_rows)],
-          vcenter=True, dx=0, dy=30)
     a2, b2 = S(0, 3) - 0.1, LINE[0].e + 0.5
-    el(f, t, a2, b2, "label", "Это не ролик из интернета", CX, CY - 150)
-    el(f, t, a2 + 0.5, b2, "title", "Демо ГТА 6", CX, CY - 40, WHITE)
-    el(f, t, WT(0, 3, "которую"), b2, "text", "Рокстар показала журналистам", CX, CY + 80, TH["light"])
+    media(f, t, a, b2, "hook", *BIG, cap="Геймплей ГТА 6")
+    panel(f, t, a, b, 880, CY, 960, [("label", "Сцена", None), ("gap", 8), ("custom", 4 * 92, step_rows)],
+          vcenter=True, dx=40)
+    X = 920
+    el(f, t, a2, b2, "label", "Это не ролик из интернета", X, CY - 120, None, "lm")
+    el(f, t, a2 + 0.5, b2, "title", "Демо ГТА 6", X, CY - 10, WHITE, "lm")
+    el(f, t, WT(0, 3, "которую"), b2, "text", "Рокстар показала журналистам", X, CY + 100, TH["light"], "lm")
 
 
 # ---------------------------------------------------------------- рекорд запуска
@@ -538,20 +618,23 @@ DOINGS = [("злятся", WT(1, 3, "злятся")), ("убегают", WT(1, 3
 
 
 def launch(f, t):
-    el(f, t, S(1) - 0.1, S(1, 1) - 0.15, "label", "ГТА 6 вышла", CX, CY - 80)
-    el(f, t, S(1) + 0.4, S(1, 1) - 0.15, "title", "19 ноября", CX, CY + 30)
+    media(f, t, LINE[0].e + 0.5, S(1, 1) - 0.15, "city", *BIG, cap="Вайс-Сити")
+    el(f, t, S(1) - 0.1, S(1, 1) - 0.15, "label", "ГТА 6 вышла", 920, CY - 60, None, "lm")
+    el(f, t, S(1) + 0.4, S(1, 1) - 0.15, "title", "19 ноября", 920, CY + 40, WHITE, "lm")
     b1 = S(1, 3) - 0.2
     el(f, t, S(1, 1) + 0.1, b1, "label", "За первый день · по данным Тейк-Ту", CX, CY - 190)
     el(f, t, WT(1, 1, "около"), b1, "title", "$3,8 млрд", CX, CY - 70, A(), glow=14, scale=1.6)
     el(f, t, S(1, 2), b1, "text", "Самый большой запуск в истории развлечений", CX, CY + 80, WHITE)
     b2 = LINE[1].e + 0.4
-    el(f, t, S(1, 3), b2, "label", "Миллионы игроков среди прохожих, которые…", CX, CY - 110)
-    ws = [chip_w(s) for s, _ in DOINGS]
-    gap = 24
+    el(f, t, S(1, 3), b2, "label", "Миллионы игроков среди прохожих, которые…", CX, CY - 260)
+    media(f, t, S(1, 3) + 0.15, DOINGS[0][1] - 0.05, "beach", CX - 440, CY - 200, 880, 495, cap="Пляж Вайс-Сити")
+    ws = [360, 360, 360, 570]
+    gap = 28
     x = CX - (sum(ws) + gap * (len(ws) - 1)) / 2
-    for (s, a_), w in zip(DOINGS, ws):
+    for (s, a_), w, nm in zip(DOINGS, ws, ["angry", "run", "fight", "phone"]):
         k = win(t, a_, b2, 0.3)
-        chip(f, s, x + w / 2, CY + 10 + 20 * (1 - k), k)
+        media(f, t, a_, b2, nm, x, CY - 150, w, 250, fade=0.3)
+        chip(f, s, x + w / 2, CY + 190 + 20 * (1 - k), k)
         x += w + gap
 
 
@@ -829,6 +912,7 @@ def chapter1(f, t):
     el(f, t, WT(7, 1, "у каждого"), b0, "title", "У каждого", SPLIT_X, CY + 40, WHITE, "lm")
     el(f, t, WT(7, 1, "черты"), b0, "title", "свой характер", SPLIT_X, CY + 150, A(), "lm", glow=8)
     b = TRAITS_END or END + 1
+    media(f, t, S(7, 2) - 0.1, b, "lounge", *BIG, cap="Прохожие в ГТА 6")
     panel(f, t, S(7, 2), b, SPLIT_X, CY - 250, SPLIT_W,
           [("label", "Досье прохожего", None), ("gap", 6), ("custom", 5 * 80, dossier_rows)])
 

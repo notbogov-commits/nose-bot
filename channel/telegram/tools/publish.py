@@ -16,6 +16,9 @@ card_color: cold      # cold | warm
 card_label: Новость
 image: путь/к/своей/картинке.jpg   # вместо карточки, необязательно
 pin: yes              # закрепить пост, необязательно
+photo_url: https://…  # настоящее фото из первоисточника (иначе карточка)
+video_url: https://….mp4  # настоящее видео из первоисточника, до 45 МБ
+footer: no            # не добавлять подпись канала
 ---
 Текст поста в HTML-разметке Telegram (<b>, <i>, <a href="">).
 
@@ -69,8 +72,9 @@ def api(token, method, fields, files=None):
         for k, v in fields.items():
             parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
         for k, p in files.items():
+            ctype = "video/mp4" if p.endswith(".mp4") else ("image/png" if p.endswith(".png") else "image/jpeg")
             parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"; filename="{os.path.basename(p)}"\r\n'
-                         f"Content-Type: image/jpeg\r\n\r\n".encode() + open(p, "rb").read() + b"\r\n")
+                         f"Content-Type: {ctype}\r\n\r\n".encode() + open(p, "rb").read() + b"\r\n")
         parts.append(f"--{boundary}--\r\n".encode())
         data = b"".join(parts)
         headers = {"Content-Type": f"multipart/form-data; boundary={boundary}"}
@@ -86,6 +90,31 @@ def api(token, method, fields, files=None):
     if not res.get("ok"):
         raise RuntimeError(f"{method}: {res.get('description')}")
     return res["result"]
+
+
+FOOTER = '\n\n<a href="https://t.me/iinside_news">ИИнсайд · новости от ИИ</a>'
+MAX_UPLOAD = 45 * 1024 * 1024
+
+
+def download(url, tmp, kind):
+    """Скачивает фото или видео из первоисточника. None, если не вышло."""
+    ext = ".mp4" if kind == "video" else ".jpg"
+    out = os.path.join(tmp, "media" + ext)
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (iinside-publisher)"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            ctype = r.headers.get("Content-Type", "")
+            data = r.read(MAX_UPLOAD + 1)
+    except Exception as e:
+        print(f"не скачал {url}: {e}")
+        return None
+    if len(data) > MAX_UPLOAD or not ctype.startswith("video" if kind == "video" else "image"):
+        print(f"не подходит {url}: {ctype}, {len(data)} байт")
+        return None
+    if kind == "photo" and "png" in ctype:
+        out = out[:-4] + ".png"
+    open(out, "wb").write(data)
+    return out
 
 
 def picture(meta, tmp):
@@ -124,8 +153,23 @@ def send(token, chat, meta, body, dry):
         return api(token, "sendPoll", {"chat_id": chat, "question": question,
                                        "options": [{"text": o} for o in options],
                                        "is_anonymous": True})["message_id"]
+    if meta.get("footer", "yes") != "no":
+        body = body + FOOTER
     with tempfile.TemporaryDirectory() as tmp:
-        pic = picture(meta, tmp)
+        if meta.get("video_url"):
+            vid = None if dry else download(meta["video_url"], tmp, "video")
+            if vid:
+                if len(body) <= CAPTION_LIMIT:
+                    return api(token, "sendVideo", {"chat_id": chat, "parse_mode": "HTML", "caption": body,
+                                                    "supports_streaming": "true"}, {"video": vid})["message_id"]
+                first = api(token, "sendVideo", {"chat_id": chat}, {"video": vid})["message_id"]
+                api(token, "sendMessage", {"chat_id": chat, "parse_mode": "HTML", "text": body,
+                                           "link_preview_options": {"is_disabled": True}})
+                return first
+        pic = None
+        if meta.get("photo_url") and not dry:
+            pic = download(meta["photo_url"], tmp, "photo")
+        pic = pic or picture(meta, tmp)
         if dry:
             if pic:
                 keep = os.path.join(QUEUE, "_preview.jpg")

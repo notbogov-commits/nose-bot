@@ -38,6 +38,8 @@ def check(path):
     if meta.get("type", "news") == "poll":
         return errors, warns
     text = re.sub(r"<[^>]+>", "", body)
+    if meta.get("type", "news") in ("news", "text") and not (meta.get("card_title") or meta.get("image")):
+        errors.append("нет card_title (запасная карточка нужна всегда)")
     if "publish_at" not in meta:
         errors.append("нет publish_at")
     n_emoji = len(EMOJI.findall(text))
@@ -46,7 +48,9 @@ def check(path):
     dashes = text.count("—")
     if dashes > 3:
         errors.append(f"тире: {dashes} (максимум 3)")
-    if (meta.get("card_title") or meta.get("image")) and len(body) > 900:
+    if meta.get("type") == "edit":
+        return errors, warns
+    if (meta.get("card_title") or meta.get("image") or meta.get("photo_url") or meta.get("video_url")) and len(body) > 900:
         errors.append(f"длина {len(body)} знаков при карточке (максимум 900)")
     if meta.get("card_label", "").lower() != "дайджест":
         if '<a href="' not in body:
@@ -54,6 +58,8 @@ def check(path):
         bullets = [l for l in text.splitlines() if re.match(r"\s*([-•*]|\d+[.)])\s", l)]
         if len(bullets) >= 3:
             warns.append("список в новости: лучше абзацы")
+    if re.search(r"источник\s*</a>\s*$", body.strip().lower()):
+        warns.append("«Источник» в конце: лучше вшить ссылку в слово")
     if text.count("<b>") > 1 or body.count("<b>") > 2:
         warns.append("жирный не только в первой строке")
     last = text.strip().splitlines()[-2:] if text.strip() else []

@@ -133,7 +133,8 @@ def main():
     chat = os.environ.get("TG_CHANNEL", "")
     dry = os.environ.get("DRY_RUN") == "1"
     if not dry and not (token and chat):
-        sys.exit("Нужны TG_BOT_TOKEN и TG_CHANNEL")
+        print("Нет TG_BOT_TOKEN или TG_CHANNEL: публикатор ещё не настроен, жду.")
+        return
     now = dt.datetime.now(dt.timezone.utc)
     os.makedirs(POSTED, exist_ok=True)
     sent = 0

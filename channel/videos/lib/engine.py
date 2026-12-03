@@ -26,8 +26,8 @@ CUBE_HUE = 0                          # поворот оттенка кубик
 # Гамма ролика задаётся до импорта: PALETTE=warm → графит, чёрный, тёплый оранжевый (ролик 02).
 PALETTE = os.environ.get("PALETTE", "cold")
 if PALETTE == "warm":
-    BG = (13, 12, 12)
-    GRAPHITE = (34, 32, 31)
+    BG = (20, 20, 22)
+    GRAPHITE = (40, 40, 43)
     TEAL = (255, 140, 56)             # главный акцент — тёплый оранжевый (имя оставлено ради совместимости)
     VIOLET = (214, 84, 44)            # второй акцент — глубокий медно-красный
     YELLOW = (255, 206, 110)
@@ -244,7 +244,7 @@ class Mascot:
 
     LID = (12, 150, 160)
 
-    def __init__(self):
+    def __init__(self, pad=0):
         rig = json.load(open(LIB / "rig" / "rig.json"))
         self.S = rig["size"]
         self.eyes = rig["eyes"]
@@ -260,6 +260,14 @@ class Mascot:
         ys, xs = np.nonzero(lum > 0.10)
         self.bbox = (xs.min(), ys.min(), xs.max(), ys.max())   # видимая часть кубика
         self.cache = {}
+        self.scale = 1.0
+        if pad:                       # запас по краям, чтобы ореол антенны не обрезался
+            self.base = np.pad(self.base, ((pad, pad), (pad, pad), (0, 0)))
+            self.eyes = [dict(e, cx=e["cx"] + pad, cy=e["cy"] + pad) for e in self.eyes]
+            self.ant = dict(self.ant, cx=self.ant["cx"] + pad, cy=self.ant["cy"] + pad)
+            self.bbox = tuple(v + pad for v in self.bbox)
+            self.S += 2 * pad
+            self.scale = self.S / (self.S - 2 * pad)   # во столько раз увеличивать size при вписывании
 
     def _eye(self, e, side, p, blink):
         """Один глаз в собственной системе координат лица, ss=2."""

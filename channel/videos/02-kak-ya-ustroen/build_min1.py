@@ -26,8 +26,8 @@ CL = {int(k): v for k, v in json.load(open(HERE / "audio" / "clips.json")).items
 MONO = "JetBrainsMono-Medium"
 
 # Цвета плашек в тёплой гамме
-FILL = (30, 28, 27, 235)
-EDGE = (78, 72, 66)
+FILL = (34, 34, 37, 235)
+EDGE = (82, 82, 88)
 DIM = (96, 88, 80)
 LIGHT = (222, 214, 204)
 ORANGE = TEAL                    # главный акцент (в движке переопределён на оранжевый)
@@ -132,6 +132,9 @@ def panel_layout(w, rows):
             for ln in _wrap(s_, fnt, size, inner):
                 items.append((kind, ln, r[2], y + lh / 2, r[3] if len(r) > 3 else None))
                 y += lh
+        elif kind == "pair":                       # ("pair", слева, справа, цвет справа[, время])
+            items.append(("pair", r[1], r[2], y + 32, r[4] if len(r) > 4 else None, r[3]))
+            y += 64
         elif kind == "gap":
             y += r[1]
         elif kind == "custom":
@@ -163,6 +166,9 @@ def panel(f, t, a, b, x, y, w, rows, edge=EDGE, fill=FILL, dx=40, dy=0, align="l
             text(f, it[1], tx, yy, kk, it[2], an)
         elif kind == "title":
             title(f, it[1], tx, yy, kk, it[2], an)
+        elif kind == "pair":
+            text(f, it[1], x0 + PAD, yy, kk, WHITE, "lm")
+            put_text(f, it[2], x0 + w - PAD, yy, MONO, 44, it[5], kk, "rm")
     return h
 
 
@@ -192,15 +198,18 @@ def static_bg():
     if _STATIC is None:
         yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
         f = np.zeros((H, W, 3), np.float32) + np.array(BG, np.float32) / 255
-        top = np.array((30, 27, 25), np.float32) / 255
+        top = np.array((44, 44, 46), np.float32) / 255           # нейтральный графит сверху
         f = f + (top - f) * np.clip(1 - yy / H, 0, 1)[..., None] * 0.9
 
         def glow(cx, cy, rx, ry, col, a):
             r = ((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2
             return np.exp(-r)[..., None] * np.array(col, np.float32) / 255 * a
-        f = f + glow(SPLIT_L, CY + 40, 560, 420, ORANGE, 0.09) + glow(W - 260, 120, 700, 420, VIOLET, 0.08)
-        f = f + glow(W * 0.62, H + 80, 900, 300, ORANGE, 0.05)
-        f = 1 - (1 - f) * (1 - background(net_only=True) * 0.6)
+        grey = (200, 200, 204)
+        f = f + glow(SPLIT_L, CY + 40, 560, 420, grey, 0.05) + glow(W - 260, 120, 700, 420, grey, 0.04)
+        f = f + glow(SPLIT_L, CY + 40, 380, 300, ORANGE, 0.025)   # чуть тепла только у кубика
+        net = background(net_only=True)
+        net = net.mean(2, keepdims=True) * 0.8 + net * 0.2            # сеть почти серая
+        f = 1 - (1 - f) * (1 - net * 0.6)
         f = f * broll.vignette(0.45)
         grain = np.random.default_rng(7).normal(0, 0.006, (H, W, 1)).astype(np.float32)
         _STATIC = np.clip(f + grain, 0, 1)
@@ -252,7 +261,7 @@ def rain(f, t, k):
 
 
 # ---------------------------------------------------------------- кубик
-M = Mascot()
+M = Mascot(pad=140)
 ENV = None
 
 
@@ -277,7 +286,7 @@ def mascot_frame(frame, t, cx, cy, size, track, k=1.0, appear=None):
         sc = back_out((t - appear) / 0.45, 2.2)
         if sc <= 0.01:
             return
-    place_mascot(frame, img, cx, cy, int(size * sc), t, k=k, bbox=M.bbox)
+    place_mascot(frame, img, cx, cy, int(size * sc * M.scale), t, k=k, bbox=M.bbox)
 
 
 LEFT = (SPLIT_L, CY, 520)
@@ -639,7 +648,7 @@ def sting(f, t):
     if km > 0 and size > 8:
         a, b, kk = emotion_track(t, [(0, "sly"), (S0, "happy")])
         img = M.render(a, b, kk, blink=0, voice=0.6 * km)
-        place_mascot(f, img, cx, cy, size, t, k=km, shadow=False, bbox=M.bbox)
+        place_mascot(f, img, cx, cy, int(size * M.scale), t, k=km, shadow=False, bbox=M.bbox)
     lo_end = L3 - 0.1
     kl = win(t, S0 + 0.95, lo_end, 0.45)
     lsz = int(150 * (0.92 + 0.08 * kl))
@@ -731,8 +740,11 @@ def tok_pos(row, sp):
     return [c + (x_ - c) * sp for c, x_ in zip(cs, xs)]
 
 
+TOK_END = None                      # конец сцены (в полном ролике её сменяет строка 6)
+
+
 def tokens_scene(f, t):
-    a, b = S(5) - 0.1, END + 1
+    a, b = S(5) - 0.1, TOK_END or END + 1
     k = win(t, a, b, 0.35)
     if k <= 0:
         return

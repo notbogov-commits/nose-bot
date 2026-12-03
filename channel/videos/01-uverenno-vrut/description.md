@@ -38,5 +38,6 @@
 - «Orest Kiprensky - Портрет поэта А.С.Пушкина - Google Art Project.jpg», автор: Orest Kiprensky, лицензия Public domain, https://commons.wikimedia.org/wiki/File:Orest_Kiprensky_-_%D0%9F%D0%BE%D1%80%D1%82%D1%80%D0%B5%D1%82_%D0%BF%D0%BE%D1%8D%D1%82%D0%B0_%D0%90.%D0%A1.%D0%9F%D1%83%D1%88%D0%BA%D0%B8%D0%BD%D0%B0_-_Google_Art_Project.jpg
 
 Музыка: «Easy Lemon» — Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0 — https://creativecommons.org/licenses/by/4.0/
+Звуки природы: «Common Blackbird song (Turdus merula)» — Diana Tudor, CC BY 4.0; «Bourne woods Birdsong 2020-06-30 0811» — Robert EA Harvey, CC BY-SA 4.0 (Викисклад, фрагменты).
 
 *от создателей канала ПОРОГ

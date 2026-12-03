@@ -1232,8 +1232,26 @@ def extra(voice, add):
         add(tone(784, 0.4, 8, 0.08) + tone(1175, 0.4, 9, 0.05), at)
 
 
+NAT = HERE / "audio" / "nature"
+# (запись, откуда, сколько, когда, громкость): у заставок глав и на стыках блоков, примерно раз в минуту
+AMB = [
+    (NAT / "woods.mp3", 10, 10, m.C["ch1"].s - 0.6, 1.0),
+    (NAT / "blackbird.ogg", 16.5, 7, E(6) - 1.0, 1.0),
+    (NAT / "woods.mp3", 37, 9, CUE["ch2"].s - 0.8, 1.0),
+    (NAT / "blackbird.ogg", 24.5, 7, E(10) - 1.0, 1.0),
+    (NAT / "woods.mp3", 59, 9, CUE["ch3"].s - 0.8, 1.0),
+    (NAT / "blackbird.ogg", 51.5, 9, E(16) - 1.0, 1.0),
+    (NAT / "woods.mp3", 84, 9, CUE["ch4"].s - 0.8, 1.0),
+    (NAT / "blackbird.ogg", 4.5, 6, E(22) - 1.0, 1.0),
+    (NAT / "woods.mp3", 21, 9, CUE["ch5"].s - 0.8, 1.0),
+    (NAT / "blackbird.ogg", 33.5, 7, E(28) - 1.0, 1.0),
+    (NAT / "woods.mp3", 94, 9, CUE["fin"].s - 0.3, 1.0),
+    (NAT / "woods.mp3", 0, 12, CUE["endscreen"].s - 0.5, 1.0),
+]
+
+
 def build():
-    m.build_audio(total=TOTAL, extra=extra, prefix="full")
+    m.build_audio(total=TOTAL, extra=extra, prefix="full", amb=AMB)
     m.ENV = envelope(OUT / "full_voice.wav")
 
 

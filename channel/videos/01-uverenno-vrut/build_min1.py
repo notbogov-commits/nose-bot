@@ -87,7 +87,7 @@ def noise(dur, decay=30, vol=0.2, seed=0, lp=None):
     return x * np.exp(-np.arange(len(x)) / SR * decay) * vol
 
 
-def build_audio(total=None, extra=None, prefix="min1", load=None):
+def build_audio(total=None, extra=None, prefix="min1", load=None, amb=None):
     """total — длина всего ролика (по умолчанию — первая минута); extra(voice, add) — досыпать голос и звуки;
     load(path) — декодер аудио в моно float."""
     n = int((total or END) * SR)
@@ -178,7 +178,26 @@ def build_audio(total=None, extra=None, prefix="min1", load=None):
         fade_in = np.clip((np.arange(n) - start) / (1.5 * SR), 0, 1)
         fade_out = np.clip((n - np.arange(n)) / (1.5 * SR), 0, 1)
         music *= gain * fade_in * fade_out
-    mix = voice * 1.0 + sfx + music
+    # звуки природы: время от времени, мягкие подъёмы/спады, тише под голосом
+    nature = np.zeros(n)
+    for path, ss, dur, at, lvl in (amb or []):
+        raw = subprocess.check_output(["ffmpeg", "-v", "error", "-ss", str(ss), "-t", str(dur), "-i", str(path),
+                                       "-ac", "1", "-ar", str(SR), "-af", "highpass=f=250,lowpass=f=9000",
+                                       "-f", "s16le", "-"])
+        x = np.frombuffer(raw, np.int16).astype(np.float32) / 32768
+        if not len(x):
+            continue
+        x = x / (np.sqrt((x ** 2).mean()) + 1e-6) * 0.05 * lvl                # одна громкость для всех записей
+        m_ = len(x)
+        envl = np.minimum(1, np.arange(m_) / (1.8 * SR)) * np.minimum(1, (m_ - np.arange(m_)) / (2.5 * SR))
+        i = int(at * SR)
+        nature[i:i + m_] += (x * envl)[:max(0, n - i)]
+    if amb:
+        hop = SR // 20
+        act = np.array([np.abs(voice[i:i + hop]).max() > 0.02 for i in range(0, n, hop)], np.float32)
+        act = np.convolve(act, np.ones(11) / 11, "same").clip(0, 1)
+        nature *= 1 - 0.55 * np.repeat(act, hop)[:n]
+    mix = voice * 1.0 + sfx + music + nature
     pcm = (np.clip(mix, -1, 1) * 32767).astype(np.int16)
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "s16le", "-ar", str(SR), "-ac", "1", "-i", "-",
                     "-af", "loudnorm=I=-15:TP=-1.5:LRA=11", "-ar", str(SR), str(OUT / f"{prefix}_mix.wav")],

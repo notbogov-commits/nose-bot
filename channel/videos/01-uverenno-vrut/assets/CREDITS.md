@@ -17,5 +17,8 @@
 # Музыка и голос
 
 - Музыка: «Easy Lemon» – Kevin MacLeod (incompetech.com), лицензия CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+- Звуки природы (фрагменты, с фильтрацией и затуханиями):
+  - «Common Blackbird song (Turdus merula).ogg», автор: Diana Tudor, лицензия CC BY 4.0, https://commons.wikimedia.org/wiki/File:Common_Blackbird_song_(Turdus_merula).ogg
+  - «Bourne woods Birdsong 2020-06-30 0811.mp3», автор: Robert EA Harvey, лицензия CC BY-SA 4.0, https://commons.wikimedia.org/wiki/File:Bourne_woods_Birdsong_2020-06-30_0811.mp3
 - Озвучка сгенерирована через vidIQ.
 - Аватар канала ПОРОГ – собственность автора канала.

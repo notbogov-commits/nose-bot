@@ -18,6 +18,8 @@ sys.path.insert(0, str(HERE.parent / "lib"))
 import engine as en  # noqa: E402
 from engine import *  # noqa
 import broll  # noqa: E402
+sys.path.insert(0, str(HERE))
+import dogscene  # noqa: E402
 
 PILOT = HERE.parent / "01-uverenno-vrut"
 OUT = HERE / "render"
@@ -428,7 +430,9 @@ def media(f, t, a, b, name, x0, y0, w, h, cap=None, fade=0.4, dy=24, rate=1.0):
     k = win(t, a, b, fade)
     if k <= 0:
         return
-    if name.endswith(".jpg"):
+    if callable(name):
+        fr = name(t, w, h)
+    elif name.endswith(".jpg"):
         u = min(1.0, max(0.0, (t - a) / max(b - a, 0.1)))
         fr = _cover(_still(name), int(w * 1.06), int(h * 1.06))
         ox, oy = int(w * 0.06 * u), int(h * 0.03)
@@ -441,7 +445,9 @@ def media(f, t, a, b, name, x0, y0, w, h, cap=None, fade=0.4, dy=24, rate=1.0):
         i = int(u if u < n else per - u)
         fr = _cover(arr[min(i, n - 1)], w, h).astype(np.float32) / 255
     # цветокор под тему
-    if THEME[0] == "orig":
+    if callable(name):
+        pass
+    elif THEME[0] == "orig":
         g = fr.mean(2, keepdims=True)
         fr = (g + (fr - g) * 0.85) * np.array((0.95, 1.0, 1.05), np.float32)
     else:
@@ -459,6 +465,18 @@ def media(f, t, a, b, name, x0, y0, w, h, cap=None, fade=0.4, dy=24, rate=1.0):
 
 
 BIG = (80, CY - 214, 760, 428)                 # большая плашка слева: x0, y0, w, h
+
+
+def _pal():
+    return dict(acc=A(), fill=TH["fill"], edge=TH["edge"], bg=TH["bg"])
+
+
+def dog_scene(t, w, h):
+    return dogscene.render(t, w, h, DOG_BEATS, _pal())
+
+
+def dog_question(t, w, h):
+    return dogscene.render_q(t, w, h, S(2, 1) + 0.3, _pal())
 
 
 # ---------------------------------------------------------------- кубик: две версии
@@ -530,7 +548,7 @@ def mascot_frame(frame, t, cx, cy, size, track, k=1.0, appear=None):
 
 LEFT = (SPLIT_L, CY, 520)
 CENTER = (CX, CY - 80, 520)
-MK = [(LINE[2].s, CENTER), (S(2, 3) - 0.2, LEFT), (S0, None), (S(7) - 0.4, LEFT), (S(7, 2) - 0.9, None)]
+MK = [(LINE[2].s, LEFT), (S(2, 3) - 0.2, LEFT), (S0, None), (S(7) - 0.4, LEFT), (S(7, 2) - 0.9, None)]
 EMO = sorted([(0, "surprised"), (S(2, 1), "think"), (S(2, 2), "sly"), (S(2, 3), "determined"),
               (S(2, 5), "sly"), (S(2, 6), "happy"),
               (S(3), "happy"), (S(3, 2), "neutral"), (S(3, 3), "determined"), (S(3, 4), "sly"),
@@ -583,6 +601,8 @@ def logo(frame, cx, cy, size, k=1.0, glow=14):
 
 
 # ---------------------------------------------------------------- хук: сцена с собакой
+DOG_BEATS = dict(t0=S(0) - 0.2, walk=S(0) + 1.6, look=S(0) + 0.6, angry=S(0, 1) + 0.1,
+                 release=S(0, 2) + 0.2, run=WT(0, 2, "вы бежите"))
 STEPS = [("Смотрите на мужчину с собакой", S(0) + 0.3), ("Ему это не нравится", S(0, 1)),
          ("Он спускает собаку", S(0, 2)), ("Вы бежите", WT(0, 2, "вы бежите"))]
 
@@ -603,7 +623,7 @@ def step_rows(f, x, y, w, k):
 def hook(f, t):
     a, b = S(0) - 0.2, S(0, 3) - 0.3
     a2, b2 = S(0, 3) - 0.1, LINE[0].e + 0.5
-    media(f, t, a, b2, "hook", *BIG, cap="Геймплей ГТА 6")
+    media(f, t, a, b2, dog_scene, *BIG, cap="Реконструкция сцены")
     panel(f, t, a, b, 880, CY, 960, [("label", "Сцена", None), ("gap", 8), ("custom", 4 * 92, step_rows)],
           vcenter=True, dx=40)
     X = 920
@@ -640,6 +660,7 @@ def launch(f, t):
 
 # ---------------------------------------------------------------- вопрос
 def question(f, t):
+    media(f, t, S(2, 1) - 0.3, S(2, 3) - 0.35, dog_question, 1000, CY - 340, 760, 428, cap="Мужчина с собакой")
     el(f, t, S(2, 1), S(2, 3) - 0.35, "title", "В голове нейросеть?", CX, CY + 290, WHITE)
     el(f, t, S(2, 2), S(2, 3) - 0.35, "label", "Как у меня?", CX, CY + 380)
     a, b = S(2, 3) + 0.3, LINE[2].e + 0.4
@@ -707,16 +728,26 @@ def phone(f, t, a, b, x, y, draw_in):
     return k
 
 
+@functools.lru_cache(1)
+def commenter_ava():
+    """Аватарка автора комментария (YouTube @сохраненки-пин), круг 64 px."""
+    Sz = 64 * 3
+    im = Image.open(HERE / "assets" / "commenter-avatar.jpg").convert("RGBA").resize((Sz, Sz), Image.LANCZOS)
+    m_ = Image.new("L", (Sz, Sz), 0)
+    ImageDraw.Draw(m_).ellipse([0, 0, Sz - 1, Sz - 1], fill=255)
+    im.putalpha(m_)
+    return np.asarray(im.resize((64, 64), Image.LANCZOS), np.float32) / 255
+
+
 def comment_card(f, x, y, w, k):
     tt = TNOW[0]
     label(f, "Комментарии · ролик 01", x, y + 20, k, TH["light"], "lm")
     over(f, rrect((int(w), 4), 2, A() + (160,)), int(x), int(y + 58), k)
     kc = min(k, ease((tt - (WT(5, 0, "Врёшь") - 0.3)) / 0.35))
     if kc > 0:
-        over(f, rrect((64, 64), 32, (90, 60, 110, 255)), int(x), int(y + 100), kc)
-        put_text(f, "З", x + 32, y + 132, "Unbounded-Black", 28, WHITE, kc, "mm")
-        label(f, "Зритель", x + 84, y + 116, kc, TH["light"], "lm")
-        text(f, "Врёшь", x + 84, y + 186, kc, WHITE, "lm")
+        over(f, commenter_ava(), int(x), int(y + 100), kc)
+        put_text(f, "@сохраненки-пин", x + 84, y + 132, "Manrope-Bold", 34, TH["light"], kc, "lm")
+        text(f, "Врешь", x + 84, y + 186, kc, WHITE, "lm")
         text(f, "и не краснеешь!", x + 84, y + 250, kc, WHITE, "lm")
     kr = min(k, ease((tt - S(5, 1)) / 0.35))
     if kr > 0:

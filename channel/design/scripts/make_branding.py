@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageChops
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 FONTS = pathlib.Path(sys.argv[1])
 MASCOT = ROOT / "mascot-concepts" / "concept3-holo-cube-4k.jpg"
-OUT = ROOT / "channel-art"
+OUT = pathlib.Path(os.environ.get("BANNER_OUT", ROOT / "channel-art"))
 OUT.mkdir(exist_ok=True)
 
 BG = (11, 15, 26)
@@ -109,39 +109,46 @@ bn = ImageChops.add(bn, radial(W, H, CX, CY, 700, VIOLET, 0.06))
 
 # элементы
 d = ImageDraw.Draw(bn)
-fl = font("Unbounded Black", 168)
-fs = font("Manrope Bold", 46)
+K = 0.84 if os.environ.get("POROG", "line") in ("under", "line") else 1.0   # группа меньше, если значок снизу
+fl = font("Unbounded Black", round(168 * K))
+fs = font("Manrope Bold", round(46 * K))
 lb = d.textbbox((0, 0), LOGO_A + LOGO_B, font=fl)
 sb = d.textbbox((0, 0), TAGLINE, font=fs)
 logo_w, logo_h = lb[2] - lb[0], lb[3] - lb[1]
 tag_w, tag_h = sb[2] - sb[0], sb[3] - sb[1]
-GAP_T = 34                      # между названием и слоганом
+GAP_T = round(34 * K)                      # между названием и слоганом
 text_w = max(logo_w, tag_w)
 text_h = logo_h + GAP_T + tag_h
-# значок «от создателей ПОРОГ» под слоганом, по правому краю названия (как в роликах)
-POROG = os.environ.get("POROG", "1") == "1"
-PA, GAP_P = 92, 26
-if POROG:
+# значок «от создателей ПОРОГ» одной строкой: [аватар] ОТ СОЗДАТЕЛЕЙ  ПОРОГ
+# POROG = under (по центру под всей группой) | line (по центру, с линиями по бокам) | left (под слоганом) | off
+POROG = os.environ.get("POROG", "line")
+PA, GAP_P = 60, 30              # диаметр аватара, отступ от группы
+f_by, f_pg = font("Manrope Bold", 28), font("Unbounded Black", 34)
+by_w, pg_w = d.textlength("ОТ СОЗДАТЕЛЕЙ", font=f_by), d.textlength("ПОРОГ", font=f_pg)
+badge_w = PA + 18 + by_w + 14 + pg_w
+if POROG == "left":
     text_h += GAP_P + PA
+shift = (GAP_P + PA) // 2 if POROG in ("under", "line") else 0
+CYG = CY - shift                # центр группы «маскот + текст»
 
 # маскот: точные границы видимой части, чтобы центрировать по факту, а не по кадру
-MS = 360
+MS = round(360 * K)
 m = clean(mascot_sq).resize((MS, MS), Image.LANCZOS)
 mb = m.convert("L").point(lambda v: 255 if v > 40 else 0).getbbox()
 m_w, m_h = mb[2] - mb[0], mb[3] - mb[1]
-GAP_M = 70                      # между маскотом и текстом
+GAP_M = round(70 * K)                      # между маскотом и текстом
 
 group_w = m_w + GAP_M + text_w
 gx = CX - group_w // 2          # группа по центру по горизонтали
 
 # свечение за маскотом
 mcx = gx + m_w // 2
-bn = ImageChops.add(bn, radial(W, H, mcx, CY, 260, TEAL, 0.16))
-screen(bn, m, (gx - mb[0], CY - m_h // 2 - mb[1]))
+bn = ImageChops.add(bn, radial(W, H, mcx, CYG, 260, TEAL, 0.16))
+screen(bn, m, (gx - mb[0], CYG - m_h // 2 - mb[1]))
 
 # текстовый блок по центру по вертикали
 tx = gx + m_w + GAP_M
-ty = CY - text_h // 2
+ty = CYG - text_h // 2
 lx, ly = tx - lb[0], ty - lb[1]
 ii_w = d.textlength(LOGO_A, font=fl)
 glow = Image.new("RGB", (W, H))
@@ -152,39 +159,47 @@ d.text((lx, ly), LOGO_A, font=fl, fill=TEAL)
 d.text((lx + ii_w, ly), LOGO_B, font=fl, fill=WHITE)
 d.text((tx - sb[0], ty + logo_h + GAP_T - sb[1]), TAGLINE, font=fs, fill=(200, 208, 222))
 
-if POROG:
+group_bottom = max(CYG + m_h // 2, ty + text_h)
+if POROG != "off":
     big = PA * 3
-    a = Image.open(ROOT.parent / "videos/01-uverenno-vrut/assets/porog-avatar.png").convert("RGBA")
-    a = a.resize((big - 42, big - 42), Image.LANCZOS)
-    mk = Image.new("L", a.size, 0)
-    ImageDraw.Draw(mk).ellipse([0, 0, a.size[0] - 1, a.size[1] - 1], fill=255)
-    a.putalpha(mk)
+    av_ = Image.open(ROOT.parent / "videos/01-uverenno-vrut/assets/porog-avatar.png").convert("RGBA")
+    av_ = av_.resize((big - 36, big - 36), Image.LANCZOS)
+    mk = Image.new("L", av_.size, 0)
+    ImageDraw.Draw(mk).ellipse([0, 0, av_.size[0] - 1, av_.size[1] - 1], fill=255)
+    av_.putalpha(mk)
     ring = Image.new("RGBA", (big, big), (0, 0, 0, 0))
     ImageDraw.Draw(ring).ellipse([0, 0, big - 1, big - 1], fill=(0, 0, 0, 150))
-    ring.alpha_composite(a, (21, 21))
+    ring.alpha_composite(av_, (18, 18))
     ring = ring.resize((PA, PA), Image.LANCZOS)
-    xr = tx + text_w                              # правый край названия
-    pcy = ty + text_h - PA // 2
+    if POROG == "left":
+        bx, pcy = tx, ty + text_h - PA // 2
+    else:
+        bx, pcy = int(CX - badge_w / 2), group_bottom + GAP_P + PA // 2
     bn = bn.convert("RGBA")
-    bn.alpha_composite(ring, (xr - PA, pcy - PA // 2))
+    bn.alpha_composite(ring, (bx, pcy - PA // 2))
     bn = bn.convert("RGB")
     d = ImageDraw.Draw(bn)
-    ptx = xr - PA - 20
-    d.text((ptx, pcy - 6), "ОТ СОЗДАТЕЛЕЙ", font=font("Manrope Bold", 30), fill=(200, 208, 222), anchor="rb")
-    d.text((ptx, pcy + 2), "ПОРОГ", font=font("Unbounded Black", 44), fill=(255, 77, 109), anchor="rt")
+    x1 = bx + PA + 18
+    d.text((x1, pcy), "ОТ СОЗДАТЕЛЕЙ", font=f_by, fill=(200, 208, 222), anchor="lm")
+    d.text((x1 + by_w + 14, pcy + 2), "ПОРОГ", font=f_pg, fill=(255, 77, 109), anchor="lm")
+    if POROG == "line":           # тонкие линии по бокам, симметрично
+        L, G = 150, 28
+        for x0, x1_ in ((bx - G - L, bx - G), (bx + badge_w + G, bx + badge_w + G + L)):
+            d.line([(x0, pcy), (x1_, pcy)], fill=(70, 80, 100), width=2)
+    group_bottom = pcy + PA // 2
 
 bn.save(OUT / "banner-2560x1440.jpg", quality=95)
 
 # проверки: всё внутри безопасной зоны и с полями
 left, right = gx, gx + group_w
-top = min(CY - m_h // 2, ty)
-bottom = max(CY + m_h // 2, ty + text_h)
+top = min(CYG - m_h // 2, ty)
+bottom = group_bottom
 assert SAFE[0] < left and right < SAFE[2] and SAFE[1] < top and bottom < SAFE[3]
 print(f"группа x {left}..{right} (поля {left - SAFE[0]} / {SAFE[2] - right}), "
       f"y {top}..{bottom} (поля {top - SAFE[1]} / {SAFE[3] - bottom})")
 
 # превью для проверки (на YouTube не загружать)
-PRE = ROOT / "previews"
+PRE = OUT / "previews" if "BANNER_OUT" in os.environ else ROOT / "previews"
 PRE.mkdir(exist_ok=True)
 bn.crop(SAFE).save(PRE / "banner-on-phone.jpg", quality=88)
 bn.crop((0, SAFE[1], W, SAFE[3])).save(PRE / "banner-on-desktop.jpg", quality=88)

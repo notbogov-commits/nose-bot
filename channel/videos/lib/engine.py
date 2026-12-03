@@ -84,7 +84,7 @@ def over(dst, rgba, x, y, k=1.0):
 VREF = "ЙЁДАру"   # эталон высоты строки (верх Й/Ё, низ р/у)
 
 
-@functools.lru_cache(1024)
+@functools.lru_cache(192)
 def text_layer(text, fnt, size, color, glow=0, stroke=0):
     """RGBA-картинка строки текста (float), с необязательным свечением."""
     f = font(fnt, size)

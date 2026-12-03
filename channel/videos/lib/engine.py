@@ -262,6 +262,11 @@ class Mascot:
         self.cache = {}
         self.scale = 1.0
         if pad:                       # запас по краям, чтобы ореол антенны не обрезался
+            # нарисованное свечение в PNG срезано верхним краем исходника: плавно гасим его
+            # над шариком антенны, дальше светит программный ореол (без резкой границы)
+            top = max(1, int(self.ant["cy"] - self.ant["r"]))
+            ramp = np.clip(np.arange(top, dtype=np.float32) / top, 0, 1)
+            self.base[:top] *= (ramp * ramp * (3 - 2 * ramp))[:, None, None]
             self.base = np.pad(self.base, ((pad, pad), (pad, pad), (0, 0)))
             self.eyes = [dict(e, cx=e["cx"] + pad, cy=e["cy"] + pad) for e in self.eyes]
             self.ant = dict(self.ant, cx=self.ant["cx"] + pad, cy=self.ant["cy"] + pad)

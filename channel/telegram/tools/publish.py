@@ -9,7 +9,7 @@
 
 ---
 publish_at: 2026-12-04T09:30+03:00
-type: news            # news | poll | text
+type: news            # news | poll | text | edit (message_id, edit_mode: caption|text)
 card_title: Короткий заголовок на карточку
 card_emotion: sly     # happy | neutral | sly | surprised
 card_color: cold      # cold | warm
@@ -102,6 +102,19 @@ def picture(meta, tmp):
 
 def send(token, chat, meta, body, dry):
     kind = meta.get("type", "news")
+    if kind == "edit":
+        # правка уже опубликованного поста: message_id и edit_mode (caption — пост с картинкой, text — без)
+        mid = int(meta["message_id"])
+        if dry:
+            return f"edit {mid}"
+        if meta.get("edit_mode", "caption") == "caption":
+            api(token, "editMessageCaption", {"chat_id": chat, "message_id": mid,
+                                              "caption": body, "parse_mode": "HTML"})
+        else:
+            api(token, "editMessageText", {"chat_id": chat, "message_id": mid, "text": body,
+                                           "parse_mode": "HTML",
+                                           "link_preview_options": {"is_disabled": True}})
+        return mid
     if kind == "poll":
         lines = [l for l in body.splitlines() if l.strip()]
         question = lines[0]

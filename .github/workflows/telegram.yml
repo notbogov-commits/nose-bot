@@ -4,6 +4,11 @@
 name: Telegram publish
 
 on:
+  # главный путь: писатель кладёт пост в очередь → публикатор стартует через секунды
+  push:
+    branches: [tg-queue]
+    paths: ["channel/telegram/queue/**", ".github/workflows/telegram.yml"]
+  # запасной путь: расписание GitHub (может опаздывать)
   schedule:
     - cron: "*/15 * * * *"
   workflow_dispatch:
@@ -18,6 +23,7 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,6 +36,7 @@ jobs:
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHANNEL: ${{ vars.TG_CHANNEL || '@iinside_news' }}
+          WAIT_MINUTES: "25"
         run: python3 channel/telegram/tools/publish.py
       - name: Save what was published
         run: |

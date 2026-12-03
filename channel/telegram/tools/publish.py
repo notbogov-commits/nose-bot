@@ -224,6 +224,11 @@ def main():
                     try:
                         api(token, "pinChatMessage", {"chat_id": chat, "message_id": result,
                                                       "disable_notification": True})
+                        # служебное «…закрепил(а) сообщение» идёт следующим номером сразу после поста
+                        try:
+                            api(token, "deleteMessage", {"chat_id": chat, "message_id": result + 1})
+                        except Exception as e:
+                            print(f"не удалил сообщение о закреплении: {e}")
                     except Exception as e:
                         print(f"не закрепил {name}: {e}")
         except Exception as e:  # пост с ошибкой остаётся в очереди, остальные идут дальше

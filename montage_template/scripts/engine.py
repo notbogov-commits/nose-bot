@@ -265,12 +265,18 @@ def render_duo(still, gif, side, length, out):
          f"[1]fps={FPS},scale=-1:1060,format=rgba,colorchannelmixer=rr=0.90:gg=0.95:bb=1.04,eq=brightness=-0.035:saturation=0.78[m];[0][m]overlay={mx}:(H-h)/2+40,vignette=angle=PI/4,format=yuv420p",
          "-t", f"{length:.3f}", "-r", str(FPS), "-c:v", "libx264", "-crf", "18", "-preset", "veryfast", out])
 
+def mascot_bg(bg, out):
+    """mascot background gets the same colour grade as the pictures (author: «у маскота фон тоже цветкор»)"""
+    im = lift(ImageOps.exif_transpose(Image.open(bg)).convert("RGB"))
+    grade(cover(im, W, H).filter(ImageFilter.GaussianBlur(6))).save(out, quality=95)
+
 def render_mascot(gif, bg, length, out):
-    run(["ffmpeg", "-v", "error", "-y", "-loop", "1", "-framerate", str(FPS), "-i", bg,
+    gb = out + ".bg.jpg"; mascot_bg(bg, gb)
+    run(["ffmpeg", "-v", "error", "-y", "-loop", "1", "-framerate", str(FPS), "-i", gb,
          "-ignore_loop", "0", "-i", gif, "-filter_complex",
-         f"[0]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},gblur=sigma=6,eq=brightness=-0.08:saturation=0.85,"
+         f"[0]scale={W}:{H},"
          f"zoompan=z='1+0.03*on/{int(length*FPS)}':d=1:s={W}x{H}:fps={FPS}[bg];"
-         f"[1]fps={FPS},scale=-1:1100,format=rgba,colorchannelmixer=rr=0.90:gg=0.95:bb=1.04,eq=brightness=-0.035:saturation=0.78[m];[bg][m]overlay=(W-w)/2:(H-h)/2+50,vignette=angle=PI/4,format=yuv420p",
+         f"[1]fps={FPS},scale=-1:1100,format=rgba,colorchannelmixer=rr=0.90:gg=0.95:bb=1.04,eq=brightness=-0.035:saturation=0.78[m];[bg][m]overlay=(W-w)/2:(H-h)/2+50,format=yuv420p",
          "-t", f"{length:.3f}", "-r", str(FPS), "-c:v", "libx264", "-crf", "18", "-preset", "veryfast", out])
 
 def render_title(still, length, out):

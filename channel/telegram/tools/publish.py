@@ -15,6 +15,8 @@ card_emotion: sly     # happy | neutral | sly | surprised
 card_color: cold      # cold | warm
 card_label: Новость
 image: путь/к/своей/картинке.jpg   # вместо карточки, необязательно
+theme: vice           # стилизация под тему: vice | cyber | space | hardware | ai | money
+                      # фото (photo_url или image) перекрашивается в цвета темы + заголовок card_title + кубик
 pin: yes              # закрепить пост, необязательно
 photo_url: https://…  # настоящее фото из первоисточника (иначе карточка)
 video_url: https://….mp4  # настоящее видео из первоисточника, до 45 МБ
@@ -117,10 +119,20 @@ def download(url, tmp, kind):
     return out
 
 
+def styled(meta, tmp, photo):
+    from card import make_styled
+    return make_styled(meta.get("card_title", ""), os.path.join(tmp, "styled.jpg"), photo=photo,
+                       theme=meta["theme"], emotion=meta.get("card_emotion", "sly"),
+                       color=meta.get("card_color", "warm"), label=meta.get("card_label", "Новость"))
+
+
 def picture(meta, tmp):
     if meta.get("image"):
         p = meta["image"]
-        return p if os.path.isabs(p) else os.path.join(TG, p)
+        p = p if os.path.isabs(p) else os.path.join(TG, p)
+        return styled(meta, tmp, p) if meta.get("theme") else p
+    if meta.get("theme"):
+        return styled(meta, tmp, None)
     if meta.get("card_title"):
         from card import make_card
         out = os.path.join(tmp, "card.jpg")
@@ -174,6 +186,8 @@ def send(token, chat, meta, body, dry):
         pic = None
         if meta.get("photo_url") and not dry:
             pic = download(meta["photo_url"], tmp, "photo")
+            if pic and meta.get("theme"):
+                pic = styled(meta, tmp, pic)
         pic = pic or picture(meta, tmp)
         if dry:
             if pic:

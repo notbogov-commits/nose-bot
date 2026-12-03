@@ -109,7 +109,7 @@ bn = ImageChops.add(bn, radial(W, H, CX, CY, 700, VIOLET, 0.06))
 
 # элементы
 d = ImageDraw.Draw(bn)
-K = 0.84 if os.environ.get("POROG", "line") in ("under", "line") else 1.0   # группа меньше, если значок снизу
+K = 0.88 if os.environ.get("POROG", "eyebrow") == "pill" else 1.0   # группа меньше, если значок снизу
 fl = font("Unbounded Black", round(168 * K))
 fs = font("Manrope Bold", round(46 * K))
 lb = d.textbbox((0, 0), LOGO_A + LOGO_B, font=fl)
@@ -119,16 +119,51 @@ tag_w, tag_h = sb[2] - sb[0], sb[3] - sb[1]
 GAP_T = round(34 * K)                      # между названием и слоганом
 text_w = max(logo_w, tag_w)
 text_h = logo_h + GAP_T + tag_h
-# значок «от создателей ПОРОГ» одной строкой: [аватар] ОТ СОЗДАТЕЛЕЙ  ПОРОГ
-# POROG = under (по центру под всей группой) | line (по центру, с линиями по бокам) | left (под слоганом) | off
-POROG = os.environ.get("POROG", "line")
-PA, GAP_P = 60, 30              # диаметр аватара, отступ от группы
-f_by, f_pg = font("Manrope Bold", 28), font("Unbounded Black", 34)
-by_w, pg_w = d.textlength("ОТ СОЗДАТЕЛЕЙ", font=f_by), d.textlength("ПОРОГ", font=f_pg)
-badge_w = PA + 18 + by_w + 14 + pg_w
-if POROG == "left":
-    text_h += GAP_P + PA
-shift = (GAP_P + PA) // 2 if POROG in ("under", "line") else 0
+# значок «от создателей ПОРОГ»: аватар (голова с красным глазом) в красном кольце + подпись
+# POROG = eyebrow (капсула над названием) | tag (строка над названием, без капсулы) | pill (капсула по центру снизу) | off
+POROG = os.environ.get("POROG", "eyebrow")
+GREY = (150, 160, 182)
+RED = (255, 77, 109)
+
+
+def porog_badge(pill):
+    """Значок как RGBA-картинка: [аватар] ОТ СОЗДАТЕЛЕЙ  ПОРОГ, при pill — в стеклянной капсуле."""
+    SS = 3                                              # рисуем крупно, потом уменьшаем (ровные края)
+    PH, AV = 58, 42                                     # высота капсулы, диаметр аватара
+    fb = font("Manrope Bold", 22 * SS)
+    fp = font("Unbounded Black", 24 * SS)
+    tmp = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+    wb, wp = tmp.textlength("ОТ СОЗДАТЕЛЕЙ", font=fb), tmp.textlength("ПОРОГ", font=fp)
+    pl = (PH - AV) // 2 if pill else 0
+    pr = 24 if pill else 0
+    w = int((pl + AV + 14 + pr) * SS + wb + 12 * SS + wp)
+    h = PH * SS
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d_ = ImageDraw.Draw(im)
+    if pill:
+        d_.rounded_rectangle([0, 0, w - 1, h - 1], h // 2, fill=(255, 255, 255, 14),
+                             outline=(255, 255, 255, 46), width=2 * SS)
+    src = Image.open(ROOT.parent / "videos/01-uverenno-vrut/assets/porog-avatar.png").convert("RGBA")
+    src = src.crop((150, 70, 470, 390))                 # голова и глаз: читается даже в 40 px
+    A = AV * SS
+    src = src.resize((A, A), Image.LANCZOS)
+    mk = Image.new("L", (A, A), 0)
+    ImageDraw.Draw(mk).ellipse([0, 0, A - 1, A - 1], fill=255)
+    src.putalpha(mk)
+    ax, ay = pl * SS, (h - A) // 2
+    im.alpha_composite(src, (ax, ay))
+    d_.ellipse([ax, ay, ax + A - 1, ay + A - 1], outline=RED + (230,), width=2 * SS)
+    x = ax + A + 14 * SS
+    d_.text((x, h // 2), "ОТ СОЗДАТЕЛЕЙ", font=fb, fill=GREY + (255,), anchor="lm")
+    d_.text((x + wb + 12 * SS, h // 2 + SS), "ПОРОГ", font=fp, fill=RED + (255,), anchor="lm")
+    return im.resize((w // SS, h // SS), Image.LANCZOS)
+
+
+badge = porog_badge(POROG in ("eyebrow", "pill")) if POROG != "off" else None
+GAP_E = 26                      # от значка до названия / до группы
+if POROG in ("eyebrow", "tag"):
+    text_h += badge.height + GAP_E
+shift = (badge.height + GAP_E) // 2 if POROG == "pill" else 0
 CYG = CY - shift                # центр группы «маскот + текст»
 
 # маскот: точные границы видимой части, чтобы центрировать по факту, а не по кадру
@@ -149,7 +184,8 @@ screen(bn, m, (gx - mb[0], CYG - m_h // 2 - mb[1]))
 # текстовый блок по центру по вертикали
 tx = gx + m_w + GAP_M
 ty = CYG - text_h // 2
-lx, ly = tx - lb[0], ty - lb[1]
+ty_logo = ty + (badge.height + GAP_E if POROG in ("eyebrow", "tag") else 0)
+lx, ly = tx - lb[0], ty_logo - lb[1]
 ii_w = d.textlength(LOGO_A, font=fl)
 glow = Image.new("RGB", (W, H))
 ImageDraw.Draw(glow).text((lx, ly), LOGO_A, font=fl, fill=TEAL)
@@ -157,36 +193,18 @@ bn = ImageChops.add(bn, glow.filter(ImageFilter.GaussianBlur(18)).point(lambda v
 d = ImageDraw.Draw(bn)
 d.text((lx, ly), LOGO_A, font=fl, fill=TEAL)
 d.text((lx + ii_w, ly), LOGO_B, font=fl, fill=WHITE)
-d.text((tx - sb[0], ty + logo_h + GAP_T - sb[1]), TAGLINE, font=fs, fill=(200, 208, 222))
+d.text((tx - sb[0], ty_logo + logo_h + GAP_T - sb[1]), TAGLINE, font=fs, fill=(200, 208, 222))
 
 group_bottom = max(CYG + m_h // 2, ty + text_h)
-if POROG != "off":
-    big = PA * 3
-    av_ = Image.open(ROOT.parent / "videos/01-uverenno-vrut/assets/porog-avatar.png").convert("RGBA")
-    av_ = av_.resize((big - 36, big - 36), Image.LANCZOS)
-    mk = Image.new("L", av_.size, 0)
-    ImageDraw.Draw(mk).ellipse([0, 0, av_.size[0] - 1, av_.size[1] - 1], fill=255)
-    av_.putalpha(mk)
-    ring = Image.new("RGBA", (big, big), (0, 0, 0, 0))
-    ImageDraw.Draw(ring).ellipse([0, 0, big - 1, big - 1], fill=(0, 0, 0, 150))
-    ring.alpha_composite(av_, (18, 18))
-    ring = ring.resize((PA, PA), Image.LANCZOS)
-    if POROG == "left":
-        bx, pcy = tx, ty + text_h - PA // 2
+if badge is not None:
+    if POROG in ("eyebrow", "tag"):
+        bx, by = tx, ty                                  # по левому краю текста, над названием
     else:
-        bx, pcy = int(CX - badge_w / 2), group_bottom + GAP_P + PA // 2
+        bx, by = CX - badge.width // 2, group_bottom + GAP_E
+        group_bottom = by + badge.height
     bn = bn.convert("RGBA")
-    bn.alpha_composite(ring, (bx, pcy - PA // 2))
+    bn.alpha_composite(badge, (int(bx), int(by)))
     bn = bn.convert("RGB")
-    d = ImageDraw.Draw(bn)
-    x1 = bx + PA + 18
-    d.text((x1, pcy), "ОТ СОЗДАТЕЛЕЙ", font=f_by, fill=(200, 208, 222), anchor="lm")
-    d.text((x1 + by_w + 14, pcy + 2), "ПОРОГ", font=f_pg, fill=(255, 77, 109), anchor="lm")
-    if POROG == "line":           # тонкие линии по бокам, симметрично
-        L, G = 150, 28
-        for x0, x1_ in ((bx - G - L, bx - G), (bx + badge_w + G, bx + badge_w + G + L)):
-            d.line([(x0, pcy), (x1_, pcy)], fill=(70, 80, 100), width=2)
-    group_bottom = pcy + PA // 2
 
 bn.save(OUT / "banner-2560x1440.jpg", quality=95)
 

@@ -1123,7 +1123,7 @@ emo(END_S, "happy")
 
 @scene
 def endscreen(f, t):
-    a, b = END_S, TOTAL + 1
+    a, b = max(END_S, E(33) + 0.6), TOTAL + 1          # сначала уходит финал, потом появляется заставка
     el(f, t, a, b, "label", "Смотрите дальше", RC, CY - 330, TEAL)
     for i in range(2):
         k = card(f, t, a + 0.2 + i * 0.15, b, RC - 280, CY - 280 + i * 330, 560, 315, fill=(22, 28, 46, 200), dx=40, dy=0,

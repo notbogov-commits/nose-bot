@@ -191,7 +191,38 @@ def send(token, chat, meta, body, dry):
         return first or mid
 
 
+def next_due(now, window):
+    """Ближайший publish_at в очереди в пределах окна (или None)."""
+    best = None
+    for name in os.listdir(QUEUE):
+        if not name.endswith(".md"):
+            continue
+        try:
+            t = when(parse(os.path.join(QUEUE, name))[0])
+        except Exception:
+            continue
+        if now < t <= now + window and (best is None or t < best):
+            best = t
+    return best
+
+
 def main():
+    """Публикует всё, чему пришло время. С WAIT_MINUTES ждёт посты, поставленные чуть вперёд."""
+    import time
+    wait = dt.timedelta(minutes=int(os.environ.get("WAIT_MINUTES", "0") or 0))
+    deadline = dt.datetime.now(dt.timezone.utc) + wait
+    while True:
+        publish_due()
+        now = dt.datetime.now(dt.timezone.utc)
+        nxt = next_due(now, deadline - now) if wait else None
+        if not nxt:
+            break
+        pause = (nxt - now).total_seconds() + 5
+        print(f"Жду следующий пост до {nxt.isoformat()} ({int(pause)} с)")
+        time.sleep(pause)
+
+
+def publish_due():
     token = os.environ.get("TG_BOT_TOKEN", "")
     chat = os.environ.get("TG_CHANNEL", "")
     dry = os.environ.get("DRY_RUN") == "1"

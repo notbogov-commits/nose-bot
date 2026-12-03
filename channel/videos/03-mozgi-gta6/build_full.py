@@ -225,7 +225,7 @@ def arrow(f, p0, p1, k, col=None, width=6, p=1.0):
     tip = (x1 - xa, y1 - ya)
     d.polygon([tip, (tip[0] - hs * math.cos(ang - 0.45), tip[1] - hs * math.sin(ang - 0.45)),
                (tip[0] - hs * math.cos(ang + 0.45), tip[1] - hs * math.sin(ang + 0.45))], fill=tuple(col) + (255,))
-    over(f, np.asarray(img, np.float32) / 255, int(xa), int(ya), k)
+    en.over(f, np.asarray(img, np.float32) / 255, int(xa), int(ya), k)   # стрелку проверяем глазами (поля слоя)
 
 
 def node(f, s, x, y, k, hot=False, size=48, font="Manrope-Bold"):
@@ -390,9 +390,9 @@ def l13(f, t):
              ("Полиция едет", WT(13, 3, "сообщить") + 0.8)]
     for i, (s, at) in enumerate(chain):
         kk = win(t, at, b, 0.35)
-        node(f, s, RC, CY - 150 + i * 150 + 20 * (1 - kk), kk, hot=(i == 2))
+        node(f, s, RC, CY - 165 + i * 165 + 20 * (1 - kk), kk, hot=(i == 2))
         if i:
-            arrow(f, (RC, CY - 150 + (i - 1) * 150 + 50), (RC, CY - 150 + i * 150 - 50), kk, p=kk)
+            arrow(f, (RC, CY - 165 + (i - 1) * 165 + 58), (RC, CY - 165 + i * 165 - 60), kk, p=kk)
     el(f, t, S(13, 4), b, "text", "…или сработала сигнализация", RC, CY + 300, A())
 
 
@@ -577,12 +577,12 @@ def l19(f, t):
     b = LINE[19].e + 0.3
     el(f, t, S(19, 7), S(19, 8) - 0.1, "title", "Ситуация одна,", CX, CY - 60, WHITE)
     el(f, t, S(19, 7) + 0.6, S(19, 8) - 0.1, "title", "а люди разные", CX, CY + 50, A(), glow=10)
-    panel(f, t, S(19, 8), b, CX - 560, CY - 130, 1120,
+    panel(f, t, S(19, 8), LINE[19].e + 0.05, CX - 560, CY - 130, 1120,
           [("label", "Важно", None), ("gap", 6), ("text", "Это моя реконструкция", WHITE, None),
            ("text", "Как сделала Рокстар — не рассказывают", TH["light"], S(19, 9))])
 
 
-mk(S(20) - 0.4, LEFT)
+mk(S(20) - 0.15, LEFT)
 
 
 @scene
@@ -731,7 +731,7 @@ emo(WT(27, 0, "а машина"), "surprised")
 # =============================================================== ЗВЕЗДА 5: прохожий против меня
 mk(CUE["ch5"].s - 0.2, None)
 mk(S(28) - 0.4, CENTER)
-mk(S(28, 1) - 0.1, None)
+mk(S(28, 1) - 0.7, None)
 ROWS = [("Правила", "Написали люди", "Настроились сами", 29, 0, 2),
         ("Знания", "Только его мир", "Обо всём, но могу выдумать", 30, 0, 2),
         ("Память", "Помнит обиду", "Забываю в новом чате", 31, 1, 3)]
@@ -751,7 +751,7 @@ def passer_icon(sz):
 @scene
 def l28_32(f, t):
     el(f, t, S(28) - 0.1, S(28, 1) - 0.1, "title", "Обещанное сравнение", RX if False else CX, CY + 300, WHITE)
-    a, b = S(28, 1), S(32, 4) - 0.2
+    a, b = S(28, 1) + 0.1, S(32, 4) - 0.2
     k = win(t, a, b, 0.4)
     if k <= 0:
         return
@@ -812,7 +812,7 @@ def l33(f, t):
 
 
 emo(S(33, 4), "sly")
-mk(S(34) - 0.4, None)
+mk(S(34) - 0.7, None)
 
 
 @functools.lru_cache(1)
@@ -829,11 +829,11 @@ def pssr_src(t, w, h):
 @scene
 def l34(f, t):
     b = LINE[34].e + 0.3
-    media(f, t, S(34) - 0.2, b, pssr_src, CX - 600, 110, 1200, 675)
+    media(f, t, S(34) + 0.1, b, pssr_src, CX - 560, 160, 1120, 630)
     k1 = win(t, S(34) + 0.2, b, 0.35)
-    chip(f, "ПС5 Про: кадр меньше 4К", CX - 290, 860 + 20 * (1 - k1), k1, WHITE, size=34)
+    chip(f, "ПС5 Про: кадр меньше 4К", CX - 290, 870 + 20 * (1 - k1), k1, WHITE, size=34)
     k2 = win(t, S(34, 1) + 0.3, b, 0.35)
-    chip(f, "Нейросеть Сони — ПССР", CX + 290, 860 + 20 * (1 - k2), k2, A(), A(), size=34)
+    chip(f, "Нейросеть Сони — ПССР", CX + 290, 870 + 20 * (1 - k2), k2, A(), A(), size=34)
     for i, (s, at) in enumerate([("края пальм", WT(34, 2, "края")), ("провода", WT(34, 2, "провода")),
                                  ("буквы на вывесках", WT(34, 2, "мелкие"))]):
         kk = win(t, at, S(34, 3) - 0.1, 0.3)
@@ -889,16 +889,25 @@ def l37(f, t):
                     ("gap",),
                     ("text", "Пишите в комментариях,", S(37, 1), WHITE),
                     ("text", "отвечу каждому", WT(37, 1, "отвечу"), TH["light"])])
+    b2 = S(37, 3) - 0.25
+    m.tg_card(f, t, S(37, 2) - 0.05, b2, RC + 450 - m.TG_W, CY - 330)
+    m.tg_column(f, t, b2, RX, CY - 280, [
+        ("label", "Пока ждёте ролик", S(37, 2), None), ("gap", 20),
+        ("text", "Новости ИИ", S(37, 2) + 0.4, WHITE), ("text", "каждый день", S(37, 2) + 0.7, WHITE),
+        ("gap", 20), ("text", "В моём телеграме", WT(37, 2, "в мой"), A())])
+    kc = win(t, WT(37, 2, "в мой") + 0.6, b2, 0.35)
+    m.chip(f, "В закреплённом комментарии", RX + 450, CY + 330 + 20 * (1 - kc), kc)
     b = END_S + 0.1
-    panel(f, t, S(37, 2), b, RX, CY - 200, RW,
+    panel(f, t, S(37, 3), b, RX, CY - 200, RW,
           [("label", "Следующий ролик", None), ("gap", 10),
-           ("title", "Кого я заменю,", WHITE, WT(37, 2, "кого я")),
-           ("title", "а кого никогда", None, WT(37, 2, "а кого"))])
+           ("title", "Кого я заменю,", WHITE, WT(37, 3, "кого я")),
+           ("title", "а кого никогда", None, WT(37, 3, "а кого"))])
 
 
 emo(S(37), "happy")
-emo(S(37, 2), "determined")
-emo(S(37, 3), "happy")
+emo(S(37, 2), "sly")
+emo(S(37, 3), "determined")
+emo(S(37, 4), "happy")
 END_S = CUE["endscreen"].s
 
 

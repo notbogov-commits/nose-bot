@@ -21,6 +21,10 @@
 - Закатный фон, пальмы, солнце, силуэт города, звёзды розыска, плашки интерфейса — нарисованы кодом
   (`build_min1.py`), без чужих шрифтов и логотипов.
 
+## Телеграм-канал
+- tg-avatar.jpg — аватарка нашего телеграм-канала @iinside_news (из `channel/telegram/avatar.jpg`, ветка tg-queue).
+- QR-код на t.me/iinside_news сгенерирован кодом (`qrcard.py`, библиотека qrcode), проверен декодером OpenCV в готовых кадрах.
+
 ## Музыка и звуки
 - Музыка: «Easy Lemon» – Kevin MacLeod (incompetech.com), лицензия CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
 - Звуки природы: «Common Blackbird song (Turdus merula)» — Diana Tudor, CC BY 4.0 (Викисклад), фрагмент.

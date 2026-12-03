@@ -130,11 +130,17 @@ def text_layer(text, fnt, size, color, glow=0, stroke=0):
     return np.asarray(img, np.float32) / 255, pad
 
 
+CAP_FIRST = False          # правило автора: каждая строка на экране с большой буквы (или капсом)
+CAP_KEEP = {"нсайд"}       # исключения: вторая половина логотипа «ИИнсайд»
+
+
 def put_text(frame, text, x, y, fnt="Manrope-Bold", size=48, color=WHITE, k=1.0,
              anchor="lt", glow=0, stroke=0):
     """Текст по якорю: l/m/r по горизонтали, t/m/b по вертикали."""
     if k <= 0.003:
         return
+    if CAP_FIRST and text[:1].islower() and text not in CAP_KEEP:
+        text = text[0].upper() + text[1:]
     arr, pad = text_layer(text, fnt, size, color, glow, stroke)
     h, w = arr.shape[:2]
     cw, ch = w - pad * 2, h - pad * 2
@@ -145,6 +151,8 @@ def put_text(frame, text, x, y, fnt="Manrope-Bold", size=48, color=WHITE, k=1.0,
 
 
 def text_size(text, fnt, size):
+    if CAP_FIRST and text[:1].islower() and text not in CAP_KEEP:
+        text = text[0].upper() + text[1:]
     f = font(fnt, size)
     l, _, r, _ = f.getbbox(text)
     _, t, _, b = f.getbbox(VREF)

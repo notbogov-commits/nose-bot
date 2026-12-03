@@ -17,6 +17,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "lib"))
 import engine as en  # noqa: E402
 from engine import *  # noqa
+en.CAP_FIRST = True       # ролик 03: все строки с большой буквы
 import broll  # noqa: E402
 sys.path.insert(0, str(HERE))
 import dogscene  # noqa: E402
@@ -54,7 +55,7 @@ def A():
 
 # ---------------------------------------------------------------- монтажный лист
 # Строки озвучки идут целиком (паузы внутри строки — естественные), между блоками — воздух.
-SEQ = [0.4, 0, 0.6, 1, 0.8, 2, 0.7, 3, ("wipe", 1.5), 4, 0.6, 5, 0.8, 6, 0.4, ("sting", 4.6), ("ch1", 2.8), 7, 1.2]
+SEQ = [0.4, 0, 0.6, 1, 0.8, 2, 0.7, 3, ("wipe", 1.5), 4, 0.6, 5, 0.6, 38, 0.8, 6, 0.4, ("sting", 4.6), ("ch1", 2.8), 7, 1.2]
 
 
 class Cue:
@@ -454,7 +455,7 @@ def media(f, t, a, b, name, x0, y0, w, h, cap=None, fade=0.4, dy=24, rate=1.0):
         fr = fr * np.array((1.06, 0.95, 1.0), np.float32) + (1 - fr) * np.array(PINK, np.float32) / 255 * 0.07
     fr = np.clip(fr, 0, 1)
     yy = int(y0 + dy * (1 - k))
-    over(f, rrect((w + 36, h + 36), 30, (0, 0, 0, 120)), int(x0 - 18), yy - 10, k * 0.8)   # тень
+    over(f, rrect((w + 16, h + 16), 22, (0, 0, 0, 120)), int(x0 - 8), yy - 4, k * 0.8)   # тень
     over(f, np.concatenate([fr, _mask(w, h)], 2), int(x0), yy, k)
     e_ = TH["edge"] if THEME[0] == "orig" else A()
     over(f, plate(int(w), int(h), (0, 0, 0, 0), e_, THEME[0]), int(x0), yy, k)
@@ -554,6 +555,7 @@ EMO = sorted([(0, "surprised"), (S(2, 1), "think"), (S(2, 2), "sly"), (S(2, 3), 
               (S(3), "happy"), (S(3, 2), "neutral"), (S(3, 3), "determined"), (S(3, 4), "sly"),
               (WIPE + 0.3, "surprised"), (S(4, 1), "happy"), (S(4, 2), "sly"),
               (S(5), "neutral"), (WT(5, 0, "Врёшь"), "surprised"), (S(5, 1), "guilty"), (S(5, 2), "happy"),
+              (S(38), "sly"), (S(38, 1), "happy"), (S(38, 3), "determined"), (S(38, 4), "happy"),
               (S(6), "determined"), (S(6, 5), "guilty"), (S(6, 6), "sly"),
               (S(7), "neutral"), (S(7, 2), "think")])
 BLUSH.append((S(5, 2) - 0.1, LINE[5].e + 0.5))
@@ -776,6 +778,48 @@ def blushing(f, t):
     b = LINE[5].e + 0.5
     el(f, t, S(5, 2), b, "title", "Покраснел", SPLIT_X, CY - 40, A(), "lm", glow=10)
     el(f, t, S(5, 3), b, "text", "Насколько смог", SPLIT_X, CY + 70, TH["light"], "lm")
+
+
+# ---------------------------------------------------------------- телеграм-канал (QR → t.me/iinside_news)
+TG_W = 440
+
+
+def tg_card(f, t, a, b, x, y):
+    """Плашка канала: подпись, QR с кубиком, хэндл. QR проверен декодером (qrcard.py)."""
+    import qrcard
+    q = 340
+    panel(f, t, a, b, x, y, TG_W,
+          [("label", "Телеграм-канал", None), ("gap", 14),
+           ("custom", q, lambda f_, x_, y_, w_, k_: over(f_, qrcard.qr_rgba(q), int(x_ + (w_ - q) / 2), int(y_), k_)),
+           ("gap", 14), ("text", "@iinside_news", WHITE)])
+
+
+def tg_column(f, t, b, x, y, rows):
+    """Столбец строк слева от карточки: (стиль, текст, момент, цвет)."""
+    yy = y
+    for r in rows:
+        kind = r[0]
+        if kind == "gap":
+            yy += r[1]
+            continue
+        _, s_, at_, col = r
+        el(f, t, at_, b, kind, s_, x, yy, col, "lm")
+        yy += {"label": 70, "text": 66, "title": 104}[kind]
+
+
+def telegram(f, t):
+    a0, b0 = S(38) - 0.1, S(38, 1) - 0.25
+    el(f, t, a0, b0, "title", "Исправляюсь", SPLIT_X, CY - 50, WHITE, "lm", glow=10)
+    el(f, t, a0 + 0.3, b0, "text", "Не только здесь", SPLIT_X, CY + 60, A(), "lm")
+    b = LINE[38].e + 0.4
+    tg_card(f, t, S(38, 1) - 0.1, b, SPLIT_R + 450 - TG_W, CY - 330)
+    tg_column(f, t, b, SPLIT_X, CY - 280, [
+        ("label", "Мой новый канал", S(38, 1), None), ("gap", 20),
+        ("text", "Новости ИИ", S(38, 2), WHITE), ("text", "каждый день", S(38, 2) + 0.3, WHITE),
+        ("text", "пишу сам", WT(38, 2, "пишу"), TH["light"]), ("gap", 20),
+        ("text", "Людей нет", S(38, 3), A()), ("text", "Только я", S(38, 3) + 0.4, A())])
+    kc = win(t, S(38, 3) + 0.8, b, 0.35)
+    chip(f, "В закреплённом комментарии", SPLIT_X + 450, CY + 330 + 20 * (1 - kc), kc)
 
 
 # ---------------------------------------------------------------- план: 6 звёзд
@@ -1013,6 +1057,7 @@ def scene(t, theme):
         intro(f, t)
         welcome(f, t)
         blushing(f, t)
+        telegram(f, t)
         quest(f, t)
     elif t < L3:
         f = sting(f, t)

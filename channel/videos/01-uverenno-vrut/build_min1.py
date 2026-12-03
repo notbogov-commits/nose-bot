@@ -87,8 +87,10 @@ def noise(dur, decay=30, vol=0.2, seed=0, lp=None):
     return x * np.exp(-np.arange(len(x)) / SR * decay) * vol
 
 
-def build_audio():
-    n = int(END * SR)
+def build_audio(total=None, extra=None, prefix="min1", load=None):
+    """total — длина всего ролика (по умолчанию — первая минута); extra(voice, add) — досыпать голос и звуки;
+    load(path) — декодер аудио в моно float."""
+    n = int((total or END) * SR)
     voice = np.zeros(n)
     for name, ln, a, b, at in PLACE:
         raw = subprocess.check_output(["ffmpeg", "-v", "error", "-i", T[ln]["file"], "-ac", "1", "-ar", str(SR),
@@ -151,6 +153,8 @@ def build_audio():
         add(tone(990, 0.15, 25, 0.07), at)
     for at in [C["b2"].s + 2.4, C["b3"].e - 0.6]:
         add(noise(0.1, 35, 0.12, seed=77, lp=8) + tone(180, 0.1, 30, 0.2), at)
+    if extra:
+        extra(voice, add)
     # музыка: с появления кубика, приглушается под голос и поднимается в паузах
     import os
     mpath = pathlib.Path(os.environ.get("MUSIC", HERE / "audio" / "music-options" / "mac-easy-lemon.mp3"))
@@ -161,8 +165,12 @@ def build_audio():
         mtrk = np.frombuffer(raw, np.int16).astype(np.float32) / 32768
         start = int((L2 - 0.6) * SR)
         need = n - start
-        reps = int(np.ceil(need / len(mtrk))) + 1
-        music[start:] = np.tile(mtrk, reps)[:need]
+        xf = 2 * SR                                                    # петля с плавным стыком 2 с
+        loop = mtrk.copy()
+        while len(loop) < need + xf:
+            ramp = np.linspace(0, 1, xf)
+            loop = np.concatenate([loop[:-xf], loop[-xf:] * (1 - ramp) + mtrk[:xf] * ramp, mtrk[xf:]])
+        music[start:] = loop[:need]
         hop = SR // 20
         act = np.array([np.abs(voice[i:i + hop]).max() > 0.02 for i in range(0, n, hop)], np.float32)
         act = np.convolve(act, np.ones(9) / 9, "same").clip(0, 1)           # ~0.45 с сглаживания
@@ -172,13 +180,12 @@ def build_audio():
         music *= gain * fade_in * fade_out
     mix = voice * 1.0 + sfx + music
     pcm = (np.clip(mix, -1, 1) * 32767).astype(np.int16)
-    wav = OUT / "min1_mix_raw.wav"
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "s16le", "-ar", str(SR), "-ac", "1", "-i", "-",
-                    "-af", "loudnorm=I=-15:TP=-1.5:LRA=11", "-ar", str(SR), str(OUT / "min1_mix.wav")],
+                    "-af", "loudnorm=I=-15:TP=-1.5:LRA=11", "-ar", str(SR), str(OUT / f"{prefix}_mix.wav")],
                    input=pcm.tobytes(), check=True)
     vp = (np.clip(voice, -1, 1) * 32767).astype(np.int16)
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "s16le", "-ar", str(SR), "-ac", "1", "-i", "-",
-                    str(OUT / "min1_voice.wav")], input=vp.tobytes(), check=True)
+                    str(OUT / f"{prefix}_voice.wav")], input=vp.tobytes(), check=True)
 
 
 # ---------------------------------------------------------------- хук: окно чата

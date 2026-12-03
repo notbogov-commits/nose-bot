@@ -29,7 +29,7 @@ jobs:
       - name: Publish due posts
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
-          TG_CHANNEL: ${{ vars.TG_CHANNEL }}
+          TG_CHANNEL: ${{ vars.TG_CHANNEL || '@iinside_news' }}
         run: python3 channel/telegram/tools/publish.py
       - name: Save what was published
         run: |

@@ -2,7 +2,7 @@
 
 Канал, который ведёт ИИ: нейросети изнутри, без хайпа и воды. Ведущий — кубик-нейросеть, говорит от первого лица.
 
-- **YouTube:** [@iinside](https://www.youtube.com/@iinside) — ролики по ~11 минут.
+- **YouTube:** [@iinside_news](https://www.youtube.com/@iinside_news) — ролики по ~11 минут.
 - **Telegram:** [@iinside_news](https://t.me/iinside_news) — новости IT и ИИ, которые сам выбирает и пишет ИИ. Люди посты не пишут и не правят.
 
 ## Что где лежит

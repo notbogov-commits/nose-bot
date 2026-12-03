@@ -7,6 +7,7 @@ shot types:
   title  : text, num (optional), bg (optional image path for blurred background)
 Each shot lasts until next shot's t. Shots crossfade into each other (XF seconds).
 """
+import numpy as np
 import json, os, subprocess, sys, hashlib, random
 from PIL import Image, ImageFilter, ImageEnhance, ImageDraw, ImageFont, ImageOps
 
@@ -36,17 +37,29 @@ def font(path, size, wght=None):
     return f
 
 def grade(im):
-    """cold, slightly desaturated documentary look + vignette"""
-    im = ImageEnhance.Color(im).enhance(0.78)
-    im = ImageEnhance.Contrast(im).enhance(1.06)
-    r, g, b = im.split()
-    r = r.point(lambda v: v * 0.95); b = b.point(lambda v: min(255, v * 1.04 + 3))
-    im = Image.merge("RGB", (r, g, b))
-    w, h = im.size
-    vig = Image.radial_gradient("L").resize((w, h))          # 0 centre .. 255 edge
-    vig = vig.point(lambda v: int(min(235, max(0, v - 55) * 1.15)))
-    black = Image.new("RGB", (w, h), 0)
-    return Image.composite(black, im, vig)
+    """unified dark cold palette: desaturate, crush, split-tone teal shadows / pale cold highlights, heavy vignette"""
+    a = np.asarray(im.convert("RGB")).astype(np.float32) / 255
+    L = 0.299 * a[..., 0] + 0.587 * a[..., 1] + 0.114 * a[..., 2]
+    a = L[..., None] + (a - L[..., None]) * 0.22                     # saturation x0.42
+    a = np.clip((a - 0.04) / 0.96, 0, 1) ** 1.38                     # crush blacks, darker mids
+    a = np.clip((a - 0.5) * 1.18 + 0.5, 0, 1)                         # contrast
+    L = 0.299 * a[..., 0] + 0.587 * a[..., 1] + 0.114 * a[..., 2]
+    sh = (1 - L)[..., None] ** 2; hi = L[..., None] ** 2
+    a = a + sh * np.array([-0.06, 0.015, 0.07]) + (L*(1-L))[..., None] * np.array([-0.05, 0.02, 0.06]) + hi * np.array([-0.02, 0.0, 0.03])
+    h, w = L.shape; y, x = np.ogrid[-1:1:h * 1j, -1:1:w * 1j]
+    r = np.sqrt(x * x * 0.9 + y * y * 1.1); v = np.clip(1 - np.clip(r - 0.45, 0, 1) ** 1.6 * 0.95, 0.12, 1)
+    a = np.clip(a * v[..., None] * 0.85, 0, 1)
+    return Image.fromarray((a * 255).astype(np.uint8))
+
+def lift(im, target=0.20):
+    """dark sources: gamma-lift shadows until the graded picture's median brightness reaches target"""
+    sm = im.copy(); sm.thumbnail((320, 320))
+    def med(x): return float(np.median(np.asarray(grade(x).convert("L"))[sm.height // 5: -sm.height // 5 or None, sm.width // 5: -sm.width // 5 or None])) / 255
+    if med(sm) >= target: return im
+    for g in (0.85, 0.72, 0.62, 0.54, 0.47, 0.41):
+        lut = [int(255 * (v / 255) ** g) for v in range(256)] * 3
+        if med(sm.point(lut)) >= target: break
+    return im.point(lut)
 
 def cover(im, w, h):
     return ImageOps.fit(im, (w, h), Image.LANCZOS)
@@ -54,7 +67,7 @@ def cover(im, w, h):
 def prep_still(src, out, scale=2):
     """compose image onto 16:9 canvas (cover if close to 16:9, otherwise fit on blurred bg)"""
     CW, CH = W * scale, H * scale
-    im = Image.open(src); im = ImageOps.exif_transpose(im).convert("RGB")
+    im = Image.open(src); im = lift(ImageOps.exif_transpose(im).convert("RGB"))
     ar = im.width / im.height
     if 1.45 <= ar <= 2.05 and im.width >= 900:
         canvas = cover(im, CW, CH)
@@ -103,8 +116,8 @@ def title_still(text, num, bg, out, k=1, blur=14, transparent=False):
     if transparent:
         base = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     elif bg:
-        base = cover(ImageOps.exif_transpose(Image.open(bg)).convert("RGB"), W, H).filter(ImageFilter.GaussianBlur(blur))
-        base = grade(ImageEnhance.Brightness(ImageEnhance.Color(base).enhance(0.8)).enhance(0.5))
+        base = cover(lift(ImageOps.exif_transpose(Image.open(bg)).convert("RGB")), W, H).filter(ImageFilter.GaussianBlur(blur))
+        base = grade(ImageEnhance.Brightness(ImageEnhance.Color(base).enhance(0.8)).enhance(0.9))
     else:
         base = Image.new("RGB", (W, H), (6, 6, 8))
     base = base.convert("RGBA"); d = ImageDraw.Draw(base)
@@ -210,9 +223,9 @@ def render_image(still, length, motion, out, cap=None):
 
 def duo_still(src, side, out):
     """blurred full-screen bg + image card on the side opposite the mascot"""
-    im = ImageOps.exif_transpose(Image.open(src)).convert("RGB")
+    im = lift(ImageOps.exif_transpose(Image.open(src)).convert("RGB"))
     bg = cover(im, W, H).filter(ImageFilter.GaussianBlur(16))
-    bg = grade(ImageEnhance.Brightness(ImageEnhance.Color(bg).enhance(0.75)).enhance(0.62))
+    bg = grade(ImageEnhance.Brightness(ImageEnhance.Color(bg).enhance(0.75)).enhance(0.85))
     card = grade(im.copy()); card.thumbnail((int(W * 0.40), int(H * 0.74)), Image.LANCZOS)
     if card.width < W * 0.30 and card.height < H * 0.6:
         k = min(W * 0.40 / card.width, H * 0.74 / card.height); card = card.resize((int(card.width * k), int(card.height * k)), Image.LANCZOS)

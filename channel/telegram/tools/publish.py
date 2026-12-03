@@ -1,0 +1,168 @@
+"""Публикует в Telegram посты из очереди, которым пришло время.
+
+Переменные окружения:
+  TG_BOT_TOKEN  токен бота (секрет GitHub, в коде не хранить)
+  TG_CHANNEL    @хэндл канала или его числовой id
+  DRY_RUN=1     ничего не отправлять, только показать
+
+Формат поста: channel/telegram/queue/<имя>.md
+
+---
+publish_at: 2026-12-04T09:30+03:00
+type: news            # news | poll | text
+card_title: Короткий заголовок на карточку
+card_emotion: sly     # happy | neutral | sly | surprised
+card_color: cold      # cold | warm
+card_label: Новость
+image: путь/к/своей/картинке.jpg   # вместо карточки, необязательно
+---
+Текст поста в HTML-разметке Telegram (<b>, <i>, <a href="">).
+
+Для type: poll первая строка тела — вопрос, строки «- вариант» — ответы.
+"""
+import datetime as dt
+import json
+import os
+import shutil
+import sys
+import tempfile
+import urllib.error
+import urllib.request
+import uuid
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TG = os.path.dirname(HERE)
+QUEUE = os.path.join(TG, "queue")
+POSTED = os.path.join(TG, "posted")
+LOG = os.path.join(TG, "posted", "log.jsonl")
+CAPTION_LIMIT = 1024
+MSK = dt.timezone(dt.timedelta(hours=3))
+
+sys.path.insert(0, HERE)
+
+
+def parse(path):
+    raw = open(path, encoding="utf-8").read()
+    meta, body = {}, raw
+    if raw.startswith("---"):
+        _, head, body = raw.split("---", 2)
+        for line in head.splitlines():
+            line = line.split("#", 1)[0] if " #" in line else line
+            if ":" in line:
+                k, v = line.split(":", 1)
+                meta[k.strip()] = v.strip()
+    return meta, body.strip()
+
+
+def when(meta):
+    t = dt.datetime.fromisoformat(meta["publish_at"])
+    return t if t.tzinfo else t.replace(tzinfo=MSK)
+
+
+def api(token, method, fields, files=None):
+    base = os.environ.get("TG_API", "https://api.telegram.org")
+    url = f"{base}/bot{token}/{method}"
+    if files:
+        boundary = uuid.uuid4().hex
+        parts = []
+        for k, v in fields.items():
+            parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
+        for k, p in files.items():
+            parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"; filename="{os.path.basename(p)}"\r\n'
+                         f"Content-Type: image/jpeg\r\n\r\n".encode() + open(p, "rb").read() + b"\r\n")
+        parts.append(f"--{boundary}--\r\n".encode())
+        data = b"".join(parts)
+        headers = {"Content-Type": f"multipart/form-data; boundary={boundary}"}
+    else:
+        data = json.dumps(fields).encode()
+        headers = {"Content-Type": "application/json"}
+    req = urllib.request.Request(url, data=data, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            res = json.load(r)
+    except urllib.error.HTTPError as e:
+        res = json.load(e)
+    if not res.get("ok"):
+        raise RuntimeError(f"{method}: {res.get('description')}")
+    return res["result"]
+
+
+def picture(meta, tmp):
+    if meta.get("image"):
+        p = meta["image"]
+        return p if os.path.isabs(p) else os.path.join(TG, p)
+    if meta.get("card_title"):
+        from card import make_card
+        out = os.path.join(tmp, "card.jpg")
+        return make_card(meta["card_title"], out, meta.get("card_emotion", "neutral"),
+                         meta.get("card_color", "cold"), meta.get("card_label", "Новость"))
+    return None
+
+
+def send(token, chat, meta, body, dry):
+    kind = meta.get("type", "news")
+    if kind == "poll":
+        lines = [l for l in body.splitlines() if l.strip()]
+        question = lines[0]
+        options = [l.lstrip("- ").strip() for l in lines[1:] if l.startswith("-")]
+        if dry:
+            return f"poll: {question} {options}"
+        return api(token, "sendPoll", {"chat_id": chat, "question": question,
+                                       "options": [{"text": o} for o in options],
+                                       "is_anonymous": True})["message_id"]
+    with tempfile.TemporaryDirectory() as tmp:
+        pic = picture(meta, tmp)
+        if dry:
+            if pic:
+                keep = os.path.join(QUEUE, "_preview.jpg")
+                shutil.copy(pic, keep)
+            return f"{'photo+' if pic else ''}text, {len(body)} знаков"
+        common = {"chat_id": chat, "parse_mode": "HTML"}
+        if pic and len(body) <= CAPTION_LIMIT:
+            return api(token, "sendPhoto", {**common, "caption": body}, {"photo": pic})["message_id"]
+        first = None
+        if pic:
+            first = api(token, "sendPhoto", {"chat_id": chat}, {"photo": pic})["message_id"]
+        mid = api(token, "sendMessage", {**common, "text": body,
+                                         "link_preview_options": {"is_disabled": True}})["message_id"]
+        return first or mid
+
+
+def main():
+    token = os.environ.get("TG_BOT_TOKEN", "")
+    chat = os.environ.get("TG_CHANNEL", "")
+    dry = os.environ.get("DRY_RUN") == "1"
+    if not dry and not (token and chat):
+        sys.exit("Нужны TG_BOT_TOKEN и TG_CHANNEL")
+    now = dt.datetime.now(dt.timezone.utc)
+    os.makedirs(POSTED, exist_ok=True)
+    sent = 0
+    for name in sorted(os.listdir(QUEUE)):
+        if not name.endswith(".md"):
+            continue
+        path = os.path.join(QUEUE, name)
+        try:
+            meta, body = parse(path)
+            if when(meta) > now:
+                continue
+            # не публиковать то, что опоздало больше чем на 12 часов: новость уже несвежая
+            late = now - when(meta) > dt.timedelta(hours=12)
+            if late:
+                result = "skipped: late"
+            else:
+                result = send(token, chat, meta, body, dry)
+                sent += 1
+        except Exception as e:  # пост с ошибкой остаётся в очереди, остальные идут дальше
+            print(f"ОШИБКА {name}: {e}")
+            continue
+        print(f"{name}: {result}")
+        if not dry:
+            shutil.move(path, os.path.join(POSTED, name))
+            with open(LOG, "a", encoding="utf-8") as f:
+                f.write(json.dumps({"file": name, "at": now.isoformat(), "result": result},
+                                   ensure_ascii=False) + "\n")
+    print(f"Опубликовано: {sent}")
+
+
+if __name__ == "__main__":
+    main()

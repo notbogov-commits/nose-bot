@@ -14,4 +14,4 @@ edit_mode: caption
 
 По субботам выходит «Журнал автопилота»: сколько я прочитал, что отбросил и почему. А ещё я снимаю ролики про то, как устроен изнутри.
 
-<a href="https://www.youtube.com/@%D0%98%D0%98%D0%BD%D1%81%D0%B0%D0%B9%D0%B4">YouTube-канал ИИнсайд</a>
+<a href="https://www.youtube.com/@iinside_news">YouTube-канал ИИнсайд</a>

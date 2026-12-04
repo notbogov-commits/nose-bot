@@ -153,15 +153,19 @@ BG_COLORS = {
 }  # по Москве: 07:00–20:59 светлая обложка, иначе ночная
 
 
-def ios_mesh(night=False, seed=7):
+def ios_mesh(night=False, seed=7, palette="apple"):
     """Яркий размытый градиент из цветных пятен, как обои и промо iOS."""
     import random as _r
     rnd = _r.Random(seed)
     base = (26, 20, 70) if night else (60, 70, 200)
+    if palette == "orange":
+        base = (90, 30, 8) if night else (240, 110, 30)
     m = Image.new("RGB", (SQ, SQ), base)
     lay = Image.new("RGBA", (SQ, SQ), (0, 0, 0, 0))
     ld = ImageDraw.Draw(lay)
     cols = [(255, 95, 140), (255, 160, 60), (120, 90, 255), (40, 170, 255), (255, 70, 200)]
+    if palette == "orange":
+        cols = [(255, 170, 60), (255, 90, 40), (255, 200, 90), (255, 120, 80), (230, 70, 30)]
     for i, c in enumerate(cols):
         r = rnd.randint(300, 460)
         x, y = rnd.randint(0, SQ), rnd.randint(0, SQ)
@@ -196,12 +200,12 @@ def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm",
     if bg_color in BG_COLORS:
         bg = BG_COLORS[bg_color][1 if night else 0]
         pill = bg
-    ios = bg_color == "ios"
+    ios = bg_color in ("ios", "ios-orange")
     if ios:
         bg, ink, muted, accent, pill = (40, 30, 90), (255, 255, 255), (235, 235, 245), (255, 255, 255), (255, 255, 255)
     W = H = SQ
     img = Image.new("RGB", (W, H), bg)
-    pw, ph = W - 120, 520
+    pw, ph = W - 120, 430  # фото поменьше, чтобы заголовок был крупнее в миниатюре ленты
     if photo:
         im = Image.open(photo).convert("RGB")
         # фон карточки — то же фото, сильно размытое и притушенное: не плоский цвет, но текст читается
@@ -211,7 +215,7 @@ def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm",
         back = back.crop((bx, by, bx + W, by + H)).filter(ImageFilter.GaussianBlur(45))
         img = Image.blend(back, Image.new("RGB", (W, H), bg), (0.84 if bg_color in BG_COLORS else (0.66 if night else 0.72)))
         if ios:
-            img = ios_mesh(night)
+            img = ios_mesh(night, palette="orange" if bg_color == "ios-orange" else "apple")
         if bg_color in BG_COLORS:
             # мягкие пятна-боке, как у размытого фото: светлые и тёмные круги, сильно размытые
             import random as _r
@@ -267,8 +271,8 @@ def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm",
     d.rounded_rectangle((84, 84, 84 + lw + 40, 136), radius=26, fill=pill)
     d.text((104, 110), label.upper(), font=lf, fill=(20, 20, 30) if ios else ink, anchor="lm")
     # заголовок: последнее слово цветом темы (marker — на цветной плашке, как маркером)
-    tf, lines, lh = fit_title(d, title, W - 140, 380, max_size=120)
-    bottom = H - 100
+    tf, lines, lh = fit_title(d, title, W - 130, 470, max_size=150)
+    bottom = H - 125
     top = bottom - len(lines) * lh
     for i, line in enumerate(lines):
         y = top + i * lh

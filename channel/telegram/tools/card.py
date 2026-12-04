@@ -143,7 +143,14 @@ LIGHT_ACC = {
     "ai": (120, 60, 220), "money": (20, 140, 70), "fire": (220, 50, 30), "ice": (20, 120, 210),
     "sunset": (225, 75, 60), "gold": (190, 130, 0), "lime": (90, 150, 0),
 }
-DAY_HOURS = range(7, 21)  # по Москве: 07:00–20:59 светлая обложка, иначе ночная
+DAY_HOURS = range(7, 21)
+# цветной фон карточки вместо молочного/синего (день, ночь); пятна даёт размытое фото поверх
+BG_COLORS = {
+    "orange": ((255, 150, 60), (130, 50, 10)),
+    "pink": ((255, 170, 200), (110, 24, 60)),
+    "mint": ((150, 230, 200), (10, 70, 56)),
+    "sky": ((150, 205, 255), (14, 50, 100)),
+}  # по Москве: 07:00–20:59 светлая обложка, иначе ночная
 
 
 def is_night(now=None):
@@ -152,7 +159,7 @@ def is_night(now=None):
     return now.hour not in DAY_HOURS
 
 
-def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm", label="НОВОСТЬ", night=None, layout="card"):
+def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm", label="НОВОСТЬ", night=None, layout="card", bg_color=None):
     """Квадратная «карточка» 1080x1080 (стиль одобрен автором 2026-12-04, вариант 3):
     фото в скруглённой рамке сверху, крупный заголовок снизу, одно слово цветом темы.
     Днём (по Москве) молочный фон и чёрный текст, ночью тёмный фон и белый текст."""
@@ -163,6 +170,9 @@ def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm",
         bg, ink, muted, accent, pill = (12, 24, 44), (245, 245, 248), (140, 155, 180), acc2, (12, 24, 44)
     else:
         bg, ink, muted, accent, pill = (245, 242, 235), (18, 18, 20), (110, 110, 115), LIGHT_ACC.get(theme, (220, 60, 40)), (245, 242, 235)
+    if bg_color in BG_COLORS:
+        bg = BG_COLORS[bg_color][1 if night else 0]
+        pill = bg
     W = H = SQ
     img = Image.new("RGB", (W, H), bg)
     pw, ph = W - 120, 520
@@ -173,7 +183,21 @@ def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm",
         back = im.resize((int(im.width * k0 + 1), int(im.height * k0 + 1)), Image.LANCZOS)
         bx, by = (back.width - W) // 2, (back.height - H) // 2
         back = back.crop((bx, by, bx + W, by + H)).filter(ImageFilter.GaussianBlur(45))
-        img = Image.blend(back, Image.new("RGB", (W, H), bg), 0.66 if night else 0.72)
+        img = Image.blend(back, Image.new("RGB", (W, H), bg), (0.84 if bg_color in BG_COLORS else (0.66 if night else 0.72)))
+        if bg_color in BG_COLORS:
+            # мягкие пятна-боке, как у размытого фото: светлые и тёмные круги, сильно размытые
+            import random as _r
+            rnd = _r.Random(title)
+            spots = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+            sd_ = ImageDraw.Draw(spots)
+            for _ in range(9):
+                r = rnd.randint(90, 230)
+                x, y = rnd.randint(-60, W + 60), rnd.randint(-60, H + 60)
+                lite = rnd.random() < 0.6
+                col = (255, 235, 200, 90) if lite else (90, 30, 0, 70)
+                sd_.ellipse((x - r, y - r, x + r, y + r), fill=col)
+            spots = spots.filter(ImageFilter.GaussianBlur(60))
+            img.paste(spots, (0, 0), spots)
         k = max(pw / im.width, ph / im.height)
         im = im.resize((int(im.width * k + 1), int(im.height * k + 1)), Image.LANCZOS)
         x0, y0 = (im.width - pw) // 2, (im.height - ph) // 2
@@ -195,7 +219,7 @@ def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm",
     if layout == "tilt":
         # фото «карточкой» под наклоном с тенью и цветной подложкой темы
         under = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-        ImageDraw.Draw(under).rounded_rectangle((70, 80, 70 + pw, 80 + ph), radius=36, fill=accent + (255,))
+        ImageDraw.Draw(under).rounded_rectangle((70, 80, 70 + pw, 80 + ph), radius=36, fill=((255, 250, 240) if bg_color in BG_COLORS and not night else accent) + (255,))
         under = under.rotate(3.2, resample=Image.BICUBIC, center=(W // 2, 340))
         img.paste(under, (0, 0), under)
         sh = Image.new("RGBA", (W, H), (0, 0, 0, 0))

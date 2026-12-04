@@ -133,7 +133,8 @@ SQ = 1080  # квадрат: лента новостей Telegram режет о�
 
 
 def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm", label="НОВОСТЬ"):
-    """Квадратная обложка 1080x1080: целиком видна и в канале, и в миниатюре ленты новостей."""
+    """Квадратная обложка 1080x1080 в стиле новостного издания: фото по теме на весь кадр,
+    лёгкий оттенок темы, заголовок снизу на затемнении, маленький кубик в углу."""
     dark, acc, acc2 = THEMES.get(theme, THEMES["ai"])
     W = H = SQ
     if photo:
@@ -143,51 +144,43 @@ def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm",
         x0, y0 = (im.width - W) // 2, (im.height - H) // 2
         im = im.crop((x0, y0, x0 + W, y0 + H))
         duo = _grade(im, dark, acc, (255, 245, 250))
-        img = Image.blend(im, duo, 0.72)
+        img = Image.blend(im, duo, 0.28)  # фото остаётся узнаваемым, тема — лёгким оттенком
     else:
         img = Image.new("RGB", (W, H), dark)
         gd = ImageDraw.Draw(img)
-        grid = tuple(int(c * 0.25 + d * 0.75) for c, d in zip(acc, dark))
-        for i in range(0, W, 72):
-            gd.line([(i, 0), (i, H)], fill=grid, width=1)
-            gd.line([(0, i), (W, i)], fill=grid, width=1)
-    # затемнение сверху вниз под заголовок
+        for y in range(H):  # мягкий градиент цвета темы, без сеток
+            t = y / H
+            gd.line([(0, y), (W, y)], fill=tuple(int(a2 * (1 - t) * 0.35 + d * (1 - (1 - t) * 0.35)) for a2, d in zip(acc, dark)))
+    # затемнение снизу под заголовок
     shade = Image.new("L", (W, H))
     sd = ImageDraw.Draw(shade)
     for y in range(H):
-        sd.line([(0, y), (W, y)], fill=int(225 * max(0.0, 1 - y / (H * 0.85)) ** 1.1))
-    img = Image.composite(Image.new("RGB", (W, H), dark), img, shade)
-    # свечение и кубик справа снизу
-    glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    ImageDraw.Draw(glow).ellipse((640, 640, 1140, 1140), fill=acc + (150,))
-    glow = glow.filter(ImageFilter.GaussianBlur(90))
-    img.paste(glow, (0, 0), glow)
-    cube = Image.open(os.path.join(MASCOT, f"kubik-{color}-{emotion if emotion in EMOTIONS else 'sly'}.png")).convert("RGBA")
-    cube = cube.crop(cube.getbbox())
-    sc = 300 / max(cube.size)
-    cube = cube.resize((int(cube.width * sc), int(cube.height * sc)), Image.LANCZOS)
-    img.paste(cube, (W - cube.width - 50, H - cube.height - 50), cube)
+        sd.line([(0, y), (W, y)], fill=int(240 * min(1.0, max(0.0, (y - H * 0.28) / (H * 0.5))) ** 0.9))
+    img = Image.composite(Image.new("RGB", (W, H), (8, 8, 12)), img, shade)
     d = ImageDraw.Draw(img)
-    # неоновые уголки рамки
-    L, th, m = 80, 7, 28
-    for (x, y, sx, sy) in [(m, m, 1, 1), (W - m, m, -1, 1), (m, H - m, 1, -1), (W - m, H - m, -1, -1)]:
-        d.line([(x, y), (x + sx * L, y)], fill=acc, width=th)
-        d.line([(x, y), (x, y + sy * L)], fill=acc, width=th)
-    # метка
+    # метка слева сверху
     lf = font("Manrope-Bold.ttf", 34)
     lw = d.textlength(label.upper(), font=lf)
-    d.rounded_rectangle((72, 76, 72 + lw + 52, 76 + 64), radius=32, fill=acc)
-    d.text((98, 108), label.upper(), font=lf, fill=dark, anchor="lm")
-    # заголовок: очень крупно, чтобы читался в маленькой миниатюре ленты
-    tf, lines, lh = fit_title(d, title, W - 150, 560, max_size=150)
-    top = 175 + (580 - len(lines) * lh) // 2
+    d.rounded_rectangle((60, 60, 60 + lw + 52, 60 + 64), radius=32, fill=acc)
+    d.text((86, 92), label.upper(), font=lf, fill=dark, anchor="lm")
+    # маленький кубик справа сверху — подпись канала, не главный герой
+    cube = Image.open(os.path.join(MASCOT, f"kubik-{color}-{emotion if emotion in EMOTIONS else 'sly'}.png")).convert("RGBA")
+    cube = cube.crop(cube.getbbox())
+    sc = 150 / max(cube.size)
+    cube = cube.resize((int(cube.width * sc), int(cube.height * sc)), Image.LANCZOS)
+    img.paste(cube, (W - cube.width - 50, 45), cube)
+    # заголовок снизу, крупно — читается в миниатюре ленты
+    tf, lines, lh = fit_title(d, title, W - 130, 470, max_size=130)
+    bottom = H - 140
+    top = bottom - len(lines) * lh
     for i, line in enumerate(lines):
         y = top + i * lh
-        d.text((78, y + 5), line, font=tf, fill=(0, 0, 0))
-        d.text((72, y), line, font=tf, fill=WHITE if i < len(lines) - 1 else acc2)
-    sf = font("Manrope-Bold.ttf", 30)
-    d.text((74, H - 140), "ИИнсайд", font=sf, fill=acc, anchor="lm")
-    d.text((74, H - 100), "новости глазами ИИ", font=font("Manrope-Medium.ttf", 28), fill=(220, 220, 230), anchor="lm")
+        d.text((66, y + 5), line, font=tf, fill=(0, 0, 0))
+        d.text((60, y), line, font=tf, fill=WHITE if i < len(lines) - 1 else acc2)
+    sf = font("Manrope-Bold.ttf", 28)
+    d.text((62, H - 72), "ИИнсайд", font=sf, fill=acc, anchor="lm")
+    d.text((62 + d.textlength("ИИнсайд  ", font=sf), H - 72), "· новости глазами ИИ",
+           font=font("Manrope-Medium.ttf", 28), fill=(215, 215, 225), anchor="lm")
     img.save(out, "JPEG", quality=92)
     return out
 

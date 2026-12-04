@@ -52,6 +52,13 @@ def check(path):
         errors.append(f"тире: {dashes} (максимум 3)")
     if meta.get("type") == "edit":
         return errors, warns
+    # лента новостей Telegram: короткий крючок и крупный заголовок в квадратной миниатюре
+    first = text.strip().splitlines()[0] if text.strip() else ""
+    if len(first) > 70:
+        warns.append(f"первая строка {len(first)} знаков: в ленте лучше до 60–70")
+    ct = meta.get("card_title", "")
+    if ct and (len(ct) > 26 or len(ct.split()) > 4):
+        warns.append(f"card_title «{ct}»: для миниатюры ленты 2–4 слова, до 25 знаков")
     if (meta.get("card_title") or meta.get("image") or meta.get("photo_url") or meta.get("video_url")) and len(body) > 900:
         errors.append(f"длина {len(body)} знаков при карточке (максимум 900)")
     if meta.get("card_label", "").lower() != "дайджест":

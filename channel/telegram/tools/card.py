@@ -38,10 +38,10 @@ def wrap_px(draw, text, f, max_w):
     return lines
 
 
-def fit_title(draw, text, max_w, max_h):
+def fit_title(draw, text, max_w, max_h, max_size=88):
     """Подбирает самый крупный кегль, при котором заголовок влезает в блок."""
     text = text.upper()
-    for size in range(88, 35, -4):
+    for size in range(max_size, 35, -4):
         f = font("Unbounded-Black.ttf", size)
         lines = wrap_px(draw, text, f, max_w)
         line_h = int(size * 1.2)
@@ -129,8 +129,13 @@ def _grade(photo, dark, mid, light):
     return Image.merge("RGB", [g.point(lut[c]) for c in range(3)])
 
 
+SQ = 1080  # квадрат: лента новостей Telegram режет обложку в квадрат по центру
+
+
 def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm", label="НОВОСТЬ"):
+    """Квадратная обложка 1080x1080: целиком видна и в канале, и в миниатюре ленты новостей."""
     dark, acc, acc2 = THEMES.get(theme, THEMES["ai"])
+    W = H = SQ
     if photo:
         im = Image.open(photo).convert("RGB")
         k = max(W / im.width, H / im.height)
@@ -142,47 +147,47 @@ def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm",
     else:
         img = Image.new("RGB", (W, H), dark)
         gd = ImageDraw.Draw(img)
-        for i in range(0, W, 64):
-            gd.line([(i, 0), (i, H)], fill=tuple(int(c * 0.25 + d * 0.75) for c, d in zip(acc, dark)), width=1)
-        for j in range(0, H, 64):
-            gd.line([(0, j), (W, j)], fill=tuple(int(c * 0.25 + d * 0.75) for c, d in zip(acc, dark)), width=1)
-    # затемнение слева под текст
+        grid = tuple(int(c * 0.25 + d * 0.75) for c, d in zip(acc, dark))
+        for i in range(0, W, 72):
+            gd.line([(i, 0), (i, H)], fill=grid, width=1)
+            gd.line([(0, i), (W, i)], fill=grid, width=1)
+    # затемнение сверху вниз под заголовок
     shade = Image.new("L", (W, H))
     sd = ImageDraw.Draw(shade)
-    for x in range(W):
-        sd.line([(x, 0), (x, H)], fill=int(235 * max(0.0, 1 - x / (W * 0.72)) ** 1.3))
+    for y in range(H):
+        sd.line([(0, y), (W, y)], fill=int(225 * max(0.0, 1 - y / (H * 0.85)) ** 1.1))
     img = Image.composite(Image.new("RGB", (W, H), dark), img, shade)
     # свечение и кубик справа снизу
     glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    ImageDraw.Draw(glow).ellipse((870, 300, 1300, 760), fill=acc + (150,))
-    img.paste(glow.filter(ImageFilter.GaussianBlur(90)), (0, 0), glow.filter(ImageFilter.GaussianBlur(90)))
+    ImageDraw.Draw(glow).ellipse((640, 640, 1140, 1140), fill=acc + (150,))
+    glow = glow.filter(ImageFilter.GaussianBlur(90))
+    img.paste(glow, (0, 0), glow)
     cube = Image.open(os.path.join(MASCOT, f"kubik-{color}-{emotion if emotion in EMOTIONS else 'sly'}.png")).convert("RGBA")
     cube = cube.crop(cube.getbbox())
-    sc = 330 / max(cube.size)
+    sc = 300 / max(cube.size)
     cube = cube.resize((int(cube.width * sc), int(cube.height * sc)), Image.LANCZOS)
-    img.paste(cube, (W - cube.width - 50, H - cube.height - 40), cube)
+    img.paste(cube, (W - cube.width - 50, H - cube.height - 50), cube)
     d = ImageDraw.Draw(img)
     # неоновые уголки рамки
-    L, th, m = 70, 6, 26
+    L, th, m = 80, 7, 28
     for (x, y, sx, sy) in [(m, m, 1, 1), (W - m, m, -1, 1), (m, H - m, 1, -1), (W - m, H - m, -1, -1)]:
         d.line([(x, y), (x + sx * L, y)], fill=acc, width=th)
         d.line([(x, y), (x, y + sy * L)], fill=acc, width=th)
     # метка
-    lf = font("Manrope-Bold.ttf", 28)
+    lf = font("Manrope-Bold.ttf", 34)
     lw = d.textlength(label.upper(), font=lf)
-    d.rounded_rectangle((70, 70, 70 + lw + 44, 70 + 54), radius=27, fill=acc)
-    d.text((92, 97), label.upper(), font=lf, fill=dark, anchor="lm")
-    # заголовок: последнее слово-акцент вторым цветом не нужен — весь белый, крупно, с тенью
-    tf, lines, lh = fit_title(d, title, 720, 400)
-    top = 160 + (420 - len(lines) * lh) // 2
+    d.rounded_rectangle((72, 76, 72 + lw + 52, 76 + 64), radius=32, fill=acc)
+    d.text((98, 108), label.upper(), font=lf, fill=dark, anchor="lm")
+    # заголовок: очень крупно, чтобы читался в маленькой миниатюре ленты
+    tf, lines, lh = fit_title(d, title, W - 150, 560, max_size=150)
+    top = 175 + (580 - len(lines) * lh) // 2
     for i, line in enumerate(lines):
         y = top + i * lh
-        d.text((74, y + 4), line, font=tf, fill=(0, 0, 0))
-        d.text((70, y), line, font=tf, fill=WHITE if i < len(lines) - 1 else acc2)
-    sf = font("Manrope-Bold.ttf", 26)
-    d.text((72, H - 62), "ИИнсайд", font=sf, fill=acc, anchor="lm")
-    d.text((72 + d.textlength("ИИнсайд  ", font=sf), H - 62), "· новости глазами ИИ",
-           font=font("Manrope-Medium.ttf", 26), fill=(220, 220, 230), anchor="lm")
+        d.text((78, y + 5), line, font=tf, fill=(0, 0, 0))
+        d.text((72, y), line, font=tf, fill=WHITE if i < len(lines) - 1 else acc2)
+    sf = font("Manrope-Bold.ttf", 30)
+    d.text((74, H - 80), "ИИнсайд", font=sf, fill=acc, anchor="lm")
+    d.text((74, H - 40), "новости глазами ИИ", font=font("Manrope-Medium.ttf", 28), fill=(220, 220, 230), anchor="lm")
     img.save(out, "JPEG", quality=92)
     return out
 

@@ -722,7 +722,7 @@ def intro(f, t):
     el(f, t, S(4, 2) + 0.3, b2, "title", "Спецвыпуск", SPLIT_X, CY + 40, APRICOT, "lm", glow=10)
     b3 = S(4, 4) - 0.15
     panel(f, t, S(4, 3) - 0.05, b3, SPLIT_X, CY, SPLIT_W,
-          [("label", "Обещанный ролик", None), ("gap", 6), ("text", "Как я устроен", WHITE), ("text", "И как я вижу вас", WHITE),
+          [("label", "Обещанный ролик", None), ("gap", 6), ("text", "Что в голове у прохожих", WHITE), ("text", "Из ГТА 6", WHITE),
            ("gap", 18), ("text", "Выйдет следующим", APRICOT, WT(4, 3, "выйдет"))], vcenter=True)
     b4 = LINE[4].e + 0.4
     el(f, t, S(4, 4), b4, "label", "Но", SPLIT_X, CY - 110, A(), "lm")

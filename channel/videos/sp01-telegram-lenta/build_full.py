@@ -953,7 +953,7 @@ def l31(f, t):
         chip(f, "Вы", vx, vy - 70, kv, WHITE, VIO)
     xr = CX + 200
     el(f, t, S(31, 2), b, "text", "Модели, похожие на меня", xr, TOP + 200, WHITE, "lm")
-    el(f, t, S(31, 4), b, "text", "Подробнее — в ролике 2", xr, TOP + 300, VIO, "lm")
+    el(f, t, S(31, 4), b, "text", "Подробно — в ролике 2", xr, TOP + 300, VIO, "lm")
     el(f, t, S(31, 6), b, "text", "Точки — вы и посты", xr, TOP + 480, WHITE, "lm")
     el(f, t, S(31, 7), b, "text", "Читаете про игры", xr, TOP + 580, TH["light"], "lm")
     el(f, t, S(31, 7) + 0.4, b, "text", "сдвигаетесь к играм", xr, TOP + 650, TH["light"], "lm")
@@ -1906,8 +1906,8 @@ def l81(f, t):
     k = win(t, S(81) - 0.1, CUE["endscreen"].s + 0.3, 0.4)
     if k > 0:
         bub(f, t, S(81) - 0.1, CUE["endscreen"].s + 0.3,
-            [("label", "Следующий ролик", VIO), ("gap", 6), ("title", "Как я устроен", WHITE),
-             ("text", "И как я вижу вас, людей", SKY)])
+            [("label", "Следующий ролик", VIO), ("gap", 6), ("title", "ГТА 6", WHITE),
+             ("text", "Что в голове у прохожих", SKY)])
     _ = b
 
 

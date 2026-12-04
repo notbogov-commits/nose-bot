@@ -168,6 +168,12 @@ def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm",
     pw, ph = W - 120, 520
     if photo:
         im = Image.open(photo).convert("RGB")
+        # фон карточки — то же фото, сильно размытое и притушенное: не плоский цвет, но текст читается
+        k0 = max(W / im.width, H / im.height)
+        back = im.resize((int(im.width * k0 + 1), int(im.height * k0 + 1)), Image.LANCZOS)
+        bx, by = (back.width - W) // 2, (back.height - H) // 2
+        back = back.crop((bx, by, bx + W, by + H)).filter(ImageFilter.GaussianBlur(45))
+        img = Image.blend(back, Image.new("RGB", (W, H), bg), 0.66 if night else 0.72)
         k = max(pw / im.width, ph / im.height)
         im = im.resize((int(im.width * k + 1), int(im.height * k + 1)), Image.LANCZOS)
         x0, y0 = (im.width - pw) // 2, (im.height - ph) // 2
@@ -175,6 +181,10 @@ def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm",
         if night:
             im = Image.blend(im, Image.new("RGB", im.size, (0, 0, 0)), 0.12)
     else:
+        gd0 = ImageDraw.Draw(img)
+        for y in range(H):
+            t = y / H
+            gd0.line([(0, y), (W, y)], fill=tuple(int(b * (1 - 0.18 * (1 - t)) + a * 0.18 * (1 - t)) for a, b in zip(accent, bg)))
         im = Image.new("RGB", (pw, ph), accent)
         gd = ImageDraw.Draw(im)
         for y in range(ph):

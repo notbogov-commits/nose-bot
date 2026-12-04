@@ -38,13 +38,13 @@ def wrap_px(draw, text, f, max_w):
     return lines
 
 
-def fit_title(draw, text, max_w, max_h, max_size=88):
+def fit_title(draw, text, max_w, max_h, max_size=88, lh_k=1.2):
     """Подбирает самый крупный кегль, при котором заголовок влезает в блок."""
     text = text.upper()
     for size in range(max_size, 35, -4):
         f = font("Unbounded-Black.ttf", size)
         lines = wrap_px(draw, text, f, max_w)
-        line_h = int(size * 1.2)
+        line_h = int(size * lh_k)
         if (len(lines) * line_h <= max_h
                 and all(draw.textlength(l, font=f) <= max_w for l in lines)):
             return f, lines, line_h
@@ -186,7 +186,7 @@ def is_night(now=None):
     return now.hour not in DAY_HOURS
 
 
-def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm", label="НОВОСТЬ", night=None, layout="card", bg_color=None):
+def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm", label="НОВОСТЬ", night=None, layout="corner", bg_color=None):
     """Квадратная «карточка» 1080x1080 (стиль одобрен автором 2026-12-04, вариант 3):
     фото в скруглённой рамке сверху, крупный заголовок снизу, одно слово цветом темы.
     Днём (по Москве) молочный фон и чёрный текст, ночью тёмный фон и белый текст."""
@@ -206,6 +206,12 @@ def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm",
     W = H = SQ
     img = Image.new("RGB", (W, H), bg)
     pw, ph = W - 120, 430  # фото поменьше, чтобы заголовок был крупнее в миниатюре ленты
+    # раскладки «текст сверху»: крупный заголовок наверху, плашка с фото внизу и меньше
+    if layout == "bottom":
+        pw, ph = W - 120, 300
+    elif layout == "corner":
+        pw, ph = 480, 280
+    text_top = layout in ("bottom", "corner")
     if photo:
         im = Image.open(photo).convert("RGB")
         # фон карточки — то же фото, сильно размытое и притушенное: не плоский цвет, но текст читается
@@ -262,9 +268,21 @@ def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm",
         card_.paste(im, (60, 50), mask)
         card_ = card_.rotate(-1.8, resample=Image.BICUBIC, center=(W // 2, 310))
         img.paste(card_, (0, 0), card_)
+    elif text_top and not photo:
+        py = H - 110 - ph  # без фото плашку не рисуем, место отдаём кубику
+    elif text_top:
+        px = 60 if layout == "bottom" else W - 48 - pw
+        py = H - 110 - ph
+        sh = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        ImageDraw.Draw(sh).rounded_rectangle((px, py + 14, px + pw, py + ph + 14), radius=36, fill=(0, 0, 0, 110))
+        sh = sh.filter(ImageFilter.GaussianBlur(20))
+        img.paste(sh, (0, 0), sh)
+        img.paste(im, (px, py), mask)
     else:
         img.paste(im, (60, 60), mask)
     d = ImageDraw.Draw(img)
+    if text_top:
+        return _finish_top(img, d, title, out, layout, label, pill, ink, muted, accent, bg, ios, emotion, color, py, bool(photo))
     # метка в углу фото
     lf = font("Manrope-Bold.ttf", 28)
     lw = d.textlength(label.upper(), font=lf)
@@ -296,6 +314,49 @@ def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm",
     halo = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     ImageDraw.Draw(halo).ellipse((cx - 22, cy - 18, cx + cube.width + 22, cy + cube.height + 22), fill=(0, 0, 0, 110))
     halo = halo.filter(ImageFilter.GaussianBlur(16))
+    img.paste(halo, (0, 0), halo)
+    img.paste(cube, (cx, cy), cube)
+    img.save(out, "JPEG", quality=92)
+    return out
+
+
+def _finish_top(img, d, title, out, layout, label, pill, ink, muted, accent, bg, ios, emotion, color, photo_top, has_photo=True):
+    """Текст сверху: метка, огромный заголовок на всю ширину, ниже плашка с фото."""
+    W = H = SQ
+    lf = font("Manrope-Bold.ttf", 30)
+    lw = d.textlength(label.upper(), font=lf)
+    d.rounded_rectangle((48, 44, 48 + lw + 44, 100), radius=28, fill=accent)
+    d.text((70, 72), label.upper(), font=lf, fill=bg if not ios else (20, 20, 30), anchor="lm")
+    area_top, area_bot = 124, photo_top - 28
+    tf, lines, lh = fit_title(d, title, W - 96, area_bot - area_top, max_size=220, lh_k=1.04)
+    top = area_top + (area_bot - area_top - len(lines) * lh) // 2
+    for i, line in enumerate(lines):
+        last = i == len(lines) - 1
+        d.text((46, top + i * lh), line, font=tf, fill=accent if last else ink)
+    # подпись и кубик
+    lum = lambda c: 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]
+    foot = muted if abs(lum(muted) - lum(bg)) > 90 else ink  # на цветном фоне серый не читается
+    d.text((50, H - 56), "ИИнсайд · новости глазами ИИ", font=font("Manrope-Bold.ttf", 28), fill=foot, anchor="lm")
+    warm_bg = bg[0] > bg[2] + 40
+    ccol = "cold" if (warm_bg or ios) else ("warm" if bg[2] > bg[0] + 20 else color)
+    cube = Image.open(os.path.join(MASCOT, f"kubik-{ccol}-{emotion if emotion in EMOTIONS else 'sly'}.png")).convert("RGBA")
+    cube = cube.crop(cube.getbbox())
+    if not has_photo:
+        sc = 360 / max(cube.size)
+        cube = cube.resize((int(cube.width * sc), int(cube.height * sc)), Image.LANCZOS)
+        cx, cy = W - 60 - cube.width, H - 110 - cube.height
+    elif layout == "corner":
+        # кубик крупно слева от фото, «смотрит» на новость
+        sc = 250 / max(cube.size)
+        cube = cube.resize((int(cube.width * sc), int(cube.height * sc)), Image.LANCZOS)
+        cx, cy = 48 + (W - 96 - 480 - 30 - cube.width) // 2, photo_top + (280 - cube.height) // 2
+    else:
+        sc = 84 / max(cube.size)
+        cube = cube.resize((int(cube.width * sc), int(cube.height * sc)), Image.LANCZOS)
+        cx, cy = W - cube.width - 60, H - cube.height - 18
+    halo = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(halo).ellipse((cx - 22, cy - 18, cx + cube.width + 22, cy + cube.height + 22), fill=(0, 0, 0, 90))
+    halo = halo.filter(ImageFilter.GaussianBlur(18))
     img.paste(halo, (0, 0), halo)
     img.paste(cube, (cx, cy), cube)
     img.save(out, "JPEG", quality=92)

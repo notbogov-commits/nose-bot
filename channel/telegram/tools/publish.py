@@ -15,7 +15,7 @@ card_emotion: sly     # happy | neutral | sly | surprised
 card_color: cold      # cold | warm
 card_label: Новость
 image: путь/к/своей/картинке.jpg   # вместо карточки, необязательно
-layout: card          # раскладка обложки: card | tilt | marker
+layout: corner        # раскладка обложки: corner (по умолчанию) | bottom | card | tilt | marker
 bg: orange            # цветной фон карточки, необязательно: ios | orange | pink | mint | sky
 theme: vice           # стилизация под тему: vice | cyber | space | hardware | ai | money | fire | ice | sunset | gold | lime
                       # фото (photo_url или image) перекрашивается в цвета темы + заголовок card_title + кубик
@@ -126,7 +126,7 @@ def styled(meta, tmp, photo):
     return make_styled(meta.get("card_title", ""), os.path.join(tmp, "styled.jpg"), photo=photo,
                        theme=meta["theme"], emotion=meta.get("card_emotion", "sly"),
                        color=meta.get("card_color", "warm"), label=meta.get("card_label", "Новость"),
-                       layout=meta.get("layout", "card"), bg_color=meta.get("bg"))
+                       layout=meta.get("layout", "corner"), bg_color=meta.get("bg"))
 
 
 def picture(meta, tmp):

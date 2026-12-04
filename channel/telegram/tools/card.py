@@ -186,7 +186,7 @@ def is_night(now=None):
     return now.hour not in DAY_HOURS
 
 
-def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm", label="НОВОСТЬ", night=None, layout="corner", bg_color=None):
+def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm", label="НОВОСТЬ", night=None, layout="corner", bg_color=None, big=False, title_pos="bottom"):
     """Квадратная «карточка» 1080x1080 (стиль одобрен автором 2026-12-04, вариант 3):
     фото в скруглённой рамке сверху, крупный заголовок снизу, одно слово цветом темы.
     Днём (по Москве) молочный фон и чёрный текст, ночью тёмный фон и белый текст."""
@@ -212,6 +212,10 @@ def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm",
     elif layout == "corner":
         pw, ph = 480, 280
     text_top = layout in ("bottom", "corner")
+    # «карточка» с крупным текстом: фото ниже ростом, заголовок до 220 px, плотное межстрочие
+    if big and not text_top:
+        pw, ph = W - 96, 340
+    flip = big and not text_top and title_pos == "top"
     if photo:
         im = Image.open(photo).convert("RGB")
         # фон карточки — то же фото, сильно размытое и притушенное: не плоский цвет, но текст читается
@@ -278,6 +282,9 @@ def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm",
         sh = sh.filter(ImageFilter.GaussianBlur(20))
         img.paste(sh, (0, 0), sh)
         img.paste(im, (px, py), mask)
+    elif big:
+        px, py = 48, (H - 124 - ph if flip else 48)
+        img.paste(im, (px, py), mask)
     else:
         img.paste(im, (60, 60), mask)
     d = ImageDraw.Draw(img)
@@ -286,21 +293,33 @@ def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm",
     # метка в углу фото
     lf = font("Manrope-Bold.ttf", 28)
     lw = d.textlength(label.upper(), font=lf)
-    d.rounded_rectangle((84, 84, 84 + lw + 40, 136), radius=26, fill=pill)
-    d.text((104, 110), label.upper(), font=lf, fill=(20, 20, 30) if ios else ink, anchor="lm")
+    lx, ly = (72, py + 24) if big else (84, 84)
+    d.rounded_rectangle((lx, ly, lx + lw + 40, ly + 52), radius=26, fill=pill)
+    d.text((lx + 20, ly + 26), label.upper(), font=lf, fill=(20, 20, 30) if ios else ink, anchor="lm")
     # заголовок: последнее слово цветом темы (marker — на цветной плашке, как маркером)
-    tf, lines, lh = fit_title(d, title, W - 130, 470, max_size=150)
-    bottom = H - 125
-    top = bottom - len(lines) * lh
+    tx = 60
+    if big:
+        tx = 46
+        area = (H - 124 - ph - 30 - 40) if flip else (H - 48 - ph - 36 - 118)
+        tf, lines, lh = fit_title(d, title, W - 92, area, max_size=230, lh_k=1.0)
+        if flip:
+            top = 40 + (area - len(lines) * lh) // 2
+        else:
+            bottom = H - 118
+            top = bottom - len(lines) * lh
+    else:
+        tf, lines, lh = fit_title(d, title, W - 130, 470, max_size=150)
+        bottom = H - 125
+        top = bottom - len(lines) * lh
     for i, line in enumerate(lines):
         y = top + i * lh
         last = i == len(lines) - 1
         if layout == "marker" and last:
-            x0, y0, x1, y1 = d.textbbox((60, y), line, font=tf)
+            x0, y0, x1, y1 = d.textbbox((tx, y), line, font=tf)
             d.rounded_rectangle((x0 - 16, y0 - 12, x1 + 16, y1 + 12), radius=14, fill=accent)
-            d.text((60, y), line, font=tf, fill=bg)
+            d.text((tx, y), line, font=tf, fill=bg)
         else:
-            d.text((60, y), line, font=tf, fill=accent if last else ink)
+            d.text((tx, y), line, font=tf, fill=accent if last else ink)
     # подпись и маленький кубик
     d.text((62, H - 52), "ИИнсайд · новости глазами ИИ", font=font("Manrope-Medium.ttf", 26), fill=muted, anchor="lm")
     # кубик не должен сливаться с фоном: тёплый фон → холодный кубик и наоборот

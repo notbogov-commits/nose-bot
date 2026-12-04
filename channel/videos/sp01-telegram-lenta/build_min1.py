@@ -510,8 +510,8 @@ def tab_bar(f, x, y, w, k, kn=0.0):
         w_ = chip_w(s_, 34) - 24
         if act > 0:
             over(f, rrect((int(w_), 54), 27, SKY + (255,)), int(cx_ - w_ / 2), int(y + 6), k * act)
-        put_text(f, s_, cx_, y + 33, "Manrope-Bold", 34, MUTED, k * (1 - act))
-        put_text(f, s_, cx_, y + 33, "Manrope-Bold", 34, INK, k * act)
+        put_text(f, s_, cx_, y + 33, "Manrope-Bold", 34, MUTED, k * (1 - act), "mm")
+        put_text(f, s_, cx_, y + 33, "Manrope-Bold", 34, INK, k * act, "mm")
 
 
 def news_panel(f, t, b0):

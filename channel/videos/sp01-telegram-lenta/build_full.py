@@ -1179,7 +1179,7 @@ def features(f, t):
 AIE_A = S(40) - 0.1
 AIE_SS = 1.0                    # с какой секунды ролика начинаем
 AIE_STEPS = [(1.0, "Жмём кнопку ИИ"), (3.2, "Перевод · Стиль · Исправить"), (5.0, "Стиль «Библейский»"),
-             (7.6, "Стиль «Короткий»"), (10.0, "Применить → отправлено")]
+             (7.6, "Стиль «Короткий»"), (10.0, "Отправлено")]
 mk(AIE_A - 0.6, None)
 mk(LINE[40].e + 0.2, LEFT)
 
@@ -1187,18 +1187,19 @@ mk(LINE[40].e + 0.2, LEFT)
 @scene
 def aie(f, t):
     b = LINE[40].e + 0.2
-    sz = 580
-    x0, y0 = SPLIT_L - sz / 2, TOP + 20
-    k = m.media(f, t, AIE_A, b, "tg/ai-editor.mp4", x0, y0, sz, sz, cap="Видео: Телеграм", dy=0, dx=-30,
-                clip=(720, 720, AIE_SS, round(b - AIE_A + 0.5, 1)))
+    bw, bh = 520, 590
+    x0, y0 = SPLIT_L - bw / 2, TOP + 10
+    k = m.media(f, t, AIE_A, b, "tg/ai-editor.mp4", x0, y0, bw, bh, cap="Видео: Телеграм", dy=0, dx=-30,
+                clip=(1080, 1080, AIE_SS, round(b - AIE_A + 0.5, 1)), fy=0.7)
     if k <= 0:
         return
-    el(f, t, AIE_A + 0.2, b, "label", "ИИ-редактор · перевод", SPLIT_L, y0 + sz + 50, SKY)
+    el(f, t, AIE_A + 0.2, b, "label", "ИИ-редактор Телеграма", SPLIT_L, y0 + bh + 44, SKY)
+    sz = bh - 5
     for j, (c, s_) in enumerate(AIE_STEPS):
         a_ = AIE_A + c - AIE_SS
         e_ = AIE_A + AIE_STEPS[j + 1][0] - AIE_SS if j + 1 < len(AIE_STEPS) else b
         kk = min(k, win(t, a_, e_, 0.3))
-        chip(f, s_, SPLIT_L, y0 + sz + 140 + 14 * (1 - kk), kk, WHITE, SKY)
+        chip(f, s_, SPLIT_L, y0 + sz + 130 + 14 * (1 - kk), kk, WHITE, SKY)
 
 
 emo(S(39), "happy")

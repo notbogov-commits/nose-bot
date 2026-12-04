@@ -137,56 +137,71 @@ def _grade(photo, dark, mid, light):
 SQ = 1080  # квадрат: лента новостей Telegram режет обложку в квадрат по центру
 
 
-def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm", label="НОВОСТЬ"):
-    """Квадратная обложка 1080x1080 в стиле новостного издания: фото по теме на весь кадр,
-    лёгкий оттенок темы, заголовок снизу на затемнении, маленький кубик в углу."""
+# Акцент для светлой (дневной) обложки: тёмные насыщенные версии цветов темы, читаются на молочном фоне
+LIGHT_ACC = {
+    "vice": (200, 30, 120), "cyber": (0, 140, 120), "space": (60, 70, 200), "hardware": (220, 90, 20),
+    "ai": (120, 60, 220), "money": (20, 140, 70), "fire": (220, 50, 30), "ice": (20, 120, 210),
+    "sunset": (225, 75, 60), "gold": (190, 130, 0), "lime": (90, 150, 0),
+}
+DAY_HOURS = range(7, 21)  # по Москве: 07:00–20:59 светлая обложка, иначе ночная
+
+
+def is_night(now=None):
+    import datetime as _dt
+    now = now or _dt.datetime.now(_dt.timezone(_dt.timedelta(hours=3)))
+    return now.hour not in DAY_HOURS
+
+
+def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm", label="НОВОСТЬ", night=None):
+    """Квадратная «карточка» 1080x1080 (стиль одобрен автором 2026-12-04, вариант 3):
+    фото в скруглённой рамке сверху, крупный заголовок снизу, одно слово цветом темы.
+    Днём (по Москве) молочный фон и чёрный текст, ночью тёмный фон и белый текст."""
+    if night is None:
+        night = is_night()
     dark, acc, acc2 = THEMES.get(theme, THEMES["ai"])
+    if night:
+        bg, ink, muted, accent, pill = (20, 21, 26), (245, 245, 248), (140, 142, 150), acc2, (20, 21, 26)
+    else:
+        bg, ink, muted, accent, pill = (245, 242, 235), (18, 18, 20), (110, 110, 115), LIGHT_ACC.get(theme, (220, 60, 40)), (245, 242, 235)
     W = H = SQ
+    img = Image.new("RGB", (W, H), bg)
+    pw, ph = W - 120, 520
     if photo:
         im = Image.open(photo).convert("RGB")
-        k = max(W / im.width, H / im.height)
+        k = max(pw / im.width, ph / im.height)
         im = im.resize((int(im.width * k + 1), int(im.height * k + 1)), Image.LANCZOS)
-        x0, y0 = (im.width - W) // 2, (im.height - H) // 2
-        im = im.crop((x0, y0, x0 + W, y0 + H))
-        duo = _grade(im, dark, acc, (255, 245, 250))
-        img = Image.blend(im, duo, 0.28)  # фото остаётся узнаваемым, тема — лёгким оттенком
-        img = Image.blend(img, Image.new("RGB", (W, H), (8, 8, 12)), 0.35)  # общее затемнение под текст
+        x0, y0 = (im.width - pw) // 2, (im.height - ph) // 2
+        im = im.crop((x0, y0, x0 + pw, y0 + ph))
+        if night:
+            im = Image.blend(im, Image.new("RGB", im.size, (0, 0, 0)), 0.12)
     else:
-        img = Image.new("RGB", (W, H), dark)
-        gd = ImageDraw.Draw(img)
-        for y in range(H):  # мягкий градиент цвета темы, без сеток
-            t = y / H
-            gd.line([(0, y), (W, y)], fill=tuple(int(a2 * (1 - t) * 0.35 + d * (1 - (1 - t) * 0.35)) for a2, d in zip(acc, dark)))
-    # затемнение снизу под заголовок
-    shade = Image.new("L", (W, H))
-    sd = ImageDraw.Draw(shade)
-    for y in range(H):
-        sd.line([(0, y), (W, y)], fill=int(245 * min(1.0, max(0.0, (y - H * 0.15) / (H * 0.45))) ** 0.8))
-    img = Image.composite(Image.new("RGB", (W, H), (8, 8, 12)), img, shade)
+        im = Image.new("RGB", (pw, ph), accent)
+        gd = ImageDraw.Draw(im)
+        for y in range(ph):
+            t = y / ph
+            gd.line([(0, y), (pw, y)], fill=tuple(int(c * (1 - 0.35 * t)) for c in accent))
+    mask = Image.new("L", (pw, ph), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, pw, ph), radius=36, fill=255)
+    img.paste(im, (60, 60), mask)
     d = ImageDraw.Draw(img)
-    # метка слева сверху
-    lf = font("Manrope-Bold.ttf", 34)
+    # метка в углу фото
+    lf = font("Manrope-Bold.ttf", 28)
     lw = d.textlength(label.upper(), font=lf)
-    d.rounded_rectangle((60, 60, 60 + lw + 52, 60 + 64), radius=32, fill=acc)
-    d.text((86, 92), label.upper(), font=lf, fill=dark, anchor="lm")
-    # маленький кубик справа сверху — подпись канала, не главный герой
-    cube = Image.open(os.path.join(MASCOT, f"kubik-{color}-{emotion if emotion in EMOTIONS else 'sly'}.png")).convert("RGBA")
-    cube = cube.crop(cube.getbbox())
-    sc = 150 / max(cube.size)
-    cube = cube.resize((int(cube.width * sc), int(cube.height * sc)), Image.LANCZOS)
-    img.paste(cube, (W - cube.width - 50, 45), cube)
-    # заголовок снизу, крупно — читается в миниатюре ленты
-    tf, lines, lh = fit_title(d, title, W - 110, 620, max_size=190)
-    bottom = H - 130
+    d.rounded_rectangle((84, 84, 84 + lw + 40, 136), radius=26, fill=pill)
+    d.text((104, 110), label.upper(), font=lf, fill=ink, anchor="lm")
+    # заголовок: последнее слово цветом темы
+    tf, lines, lh = fit_title(d, title, W - 120, 380, max_size=120)
+    bottom = H - 100
     top = bottom - len(lines) * lh
     for i, line in enumerate(lines):
-        y = top + i * lh
-        d.text((66, y + 5), line, font=tf, fill=(0, 0, 0))
-        d.text((60, y), line, font=tf, fill=WHITE if i < len(lines) - 1 else acc2)
-    sf = font("Manrope-Bold.ttf", 28)
-    d.text((62, H - 72), "ИИнсайд", font=sf, fill=acc, anchor="lm")
-    d.text((62 + d.textlength("ИИнсайд  ", font=sf), H - 72), "· новости глазами ИИ",
-           font=font("Manrope-Medium.ttf", 28), fill=(215, 215, 225), anchor="lm")
+        d.text((60, top + i * lh), line, font=tf, fill=accent if i == len(lines) - 1 else ink)
+    # подпись и маленький кубик
+    d.text((62, H - 52), "ИИнсайд · новости глазами ИИ", font=font("Manrope-Medium.ttf", 26), fill=muted, anchor="lm")
+    cube = Image.open(os.path.join(MASCOT, f"kubik-{color}-{emotion if emotion in EMOTIONS else 'sly'}.png")).convert("RGBA")
+    cube = cube.crop(cube.getbbox())
+    sc = 80 / max(cube.size)
+    cube = cube.resize((int(cube.width * sc), int(cube.height * sc)), Image.LANCZOS)
+    img.paste(cube, (W - cube.width - 60, H - cube.height - 22), cube)
     img.save(out, "JPEG", quality=92)
     return out
 

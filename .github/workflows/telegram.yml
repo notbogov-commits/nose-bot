@@ -15,15 +15,20 @@ on:
 
 permissions:
   contents: write
+  actions: write   # чтобы дежурный публикатор мог передать смену следующему запуску
 
 concurrency:
   group: telegram-publish
   cancel-in-progress: false
 
+# Расписание GitHub ненадёжно: в декабре 2026 «каждые 15 минут» срабатывало раз в ~час.
+# Поэтому публикатор дежурит: проверяет очередь каждую минуту до 5 ч 40 мин, а в конце,
+# если в очереди ещё есть посты, сам запускает следующую смену. Репозиторий публичный,
+# минуты GitHub Actions для него бесплатные; кредиты Claude это не тратит.
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,24 +37,30 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install pillow
-      - name: Publish due posts
+      - name: Publish on duty (every minute, up to 5h40m)
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHANNEL: ${{ vars.TG_CHANNEL || '@iinside_news' }}
-          WAIT_MINUTES: "35"
-        run: python3 channel/telegram/tools/publish.py
-      - name: Collect channel activity (views, reactions; at most every 5h)
-        continue-on-error: true
-        env:
-          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
-          TG_CHANNEL: ${{ vars.TG_CHANNEL || '@iinside_news' }}
-        run: python3 channel/telegram/tools/stats.py
-      - name: Save what was published
+          GH_TOKEN: ${{ github.token }}
         run: |
           git config user.name "iinside-publisher"
           git config user.email "actions@users.noreply.github.com"
-          git add -A channel/telegram
-          if ! git diff --cached --quiet; then
-            git commit -m "Telegram: опубликованы посты"
-            for i in 1 2 3; do git pull --rebase -q origin tg-queue && git push -q origin HEAD:tg-queue && break; sleep 5; done
-          fi
+          end=$((SECONDS + 340*60))
+          while :; do
+            git pull -q --rebase origin tg-queue || true
+            python3 channel/telegram/tools/publish.py || true
+            python3 channel/telegram/tools/stats.py || true
+            git add -A channel/telegram
+            if ! git diff --cached --quiet; then
+              git commit -q -m "Telegram: опубликованы посты"
+              for i in 1 2 3; do git pull --rebase -q origin tg-queue && git push -q origin HEAD:tg-queue && break; sleep 5; done
+            fi
+            left=$(ls channel/telegram/queue/*.md 2>/dev/null | wc -l)
+            if [ "$left" -eq 0 ]; then echo "Очередь пуста, смена окончена."; break; fi
+            if [ $SECONDS -ge $end ]; then
+              echo "Смена окончена, в очереди $left — запускаю следующую."
+              gh workflow run telegram.yml --ref tg-queue -R "$GITHUB_REPOSITORY" || true
+              break
+            fi
+            sleep 60
+          done

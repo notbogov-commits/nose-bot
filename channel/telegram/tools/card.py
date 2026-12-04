@@ -145,6 +145,7 @@ def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm",
         im = im.crop((x0, y0, x0 + W, y0 + H))
         duo = _grade(im, dark, acc, (255, 245, 250))
         img = Image.blend(im, duo, 0.28)  # фото остаётся узнаваемым, тема — лёгким оттенком
+        img = Image.blend(img, Image.new("RGB", (W, H), (8, 8, 12)), 0.35)  # общее затемнение под текст
     else:
         img = Image.new("RGB", (W, H), dark)
         gd = ImageDraw.Draw(img)
@@ -155,7 +156,7 @@ def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm",
     shade = Image.new("L", (W, H))
     sd = ImageDraw.Draw(shade)
     for y in range(H):
-        sd.line([(0, y), (W, y)], fill=int(240 * min(1.0, max(0.0, (y - H * 0.28) / (H * 0.5))) ** 0.9))
+        sd.line([(0, y), (W, y)], fill=int(245 * min(1.0, max(0.0, (y - H * 0.15) / (H * 0.45))) ** 0.8))
     img = Image.composite(Image.new("RGB", (W, H), (8, 8, 12)), img, shade)
     d = ImageDraw.Draw(img)
     # метка слева сверху
@@ -170,8 +171,8 @@ def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm",
     cube = cube.resize((int(cube.width * sc), int(cube.height * sc)), Image.LANCZOS)
     img.paste(cube, (W - cube.width - 50, 45), cube)
     # заголовок снизу, крупно — читается в миниатюре ленты
-    tf, lines, lh = fit_title(d, title, W - 130, 470, max_size=130)
-    bottom = H - 140
+    tf, lines, lh = fit_title(d, title, W - 110, 620, max_size=190)
+    bottom = H - 130
     top = bottom - len(lines) * lh
     for i, line in enumerate(lines):
         y = top + i * lh

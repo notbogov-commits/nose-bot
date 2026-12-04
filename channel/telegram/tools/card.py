@@ -153,6 +153,29 @@ BG_COLORS = {
 }  # по Москве: 07:00–20:59 светлая обложка, иначе ночная
 
 
+def ios_mesh(night=False, seed=7):
+    """Яркий размытый градиент из цветных пятен, как обои и промо iOS."""
+    import random as _r
+    rnd = _r.Random(seed)
+    base = (26, 20, 70) if night else (60, 70, 200)
+    m = Image.new("RGB", (SQ, SQ), base)
+    lay = Image.new("RGBA", (SQ, SQ), (0, 0, 0, 0))
+    ld = ImageDraw.Draw(lay)
+    cols = [(255, 95, 140), (255, 160, 60), (120, 90, 255), (40, 170, 255), (255, 70, 200)]
+    for i, c in enumerate(cols):
+        r = rnd.randint(300, 460)
+        x, y = rnd.randint(0, SQ), rnd.randint(0, SQ)
+        ld.ellipse((x - r, y - r, x + r, y + r), fill=c + ((150 if night else 220),))
+    lay = lay.filter(ImageFilter.GaussianBlur(150))
+    m.paste(lay, (0, 0), lay)
+    # лёгкое затемнение снизу под белый текст
+    sh = Image.new("L", (SQ, SQ))
+    sd = ImageDraw.Draw(sh)
+    for y in range(SQ):
+        sd.line([(0, y), (SQ, y)], fill=int(150 * max(0, (y - SQ * 0.45) / (SQ * 0.55))))
+    return Image.composite(Image.new("RGB", (SQ, SQ), (10, 8, 30)), m, sh)
+
+
 def is_night(now=None):
     import datetime as _dt
     now = now or _dt.datetime.now(_dt.timezone(_dt.timedelta(hours=3)))
@@ -173,6 +196,9 @@ def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm",
     if bg_color in BG_COLORS:
         bg = BG_COLORS[bg_color][1 if night else 0]
         pill = bg
+    ios = bg_color == "ios"
+    if ios:
+        bg, ink, muted, accent, pill = (40, 30, 90), (255, 255, 255), (235, 235, 245), (255, 255, 255), (255, 255, 255)
     W = H = SQ
     img = Image.new("RGB", (W, H), bg)
     pw, ph = W - 120, 520
@@ -184,6 +210,8 @@ def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm",
         bx, by = (back.width - W) // 2, (back.height - H) // 2
         back = back.crop((bx, by, bx + W, by + H)).filter(ImageFilter.GaussianBlur(45))
         img = Image.blend(back, Image.new("RGB", (W, H), bg), (0.84 if bg_color in BG_COLORS else (0.66 if night else 0.72)))
+        if ios:
+            img = ios_mesh(night)
         if bg_color in BG_COLORS:
             # мягкие пятна-боке, как у размытого фото: светлые и тёмные круги, сильно размытые
             import random as _r
@@ -237,7 +265,7 @@ def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm",
     lf = font("Manrope-Bold.ttf", 28)
     lw = d.textlength(label.upper(), font=lf)
     d.rounded_rectangle((84, 84, 84 + lw + 40, 136), radius=26, fill=pill)
-    d.text((104, 110), label.upper(), font=lf, fill=ink, anchor="lm")
+    d.text((104, 110), label.upper(), font=lf, fill=(20, 20, 30) if ios else ink, anchor="lm")
     # заголовок: последнее слово цветом темы (marker — на цветной плашке, как маркером)
     tf, lines, lh = fit_title(d, title, W - 140, 380, max_size=120)
     bottom = H - 100
@@ -253,11 +281,19 @@ def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm",
             d.text((60, y), line, font=tf, fill=accent if last else ink)
     # подпись и маленький кубик
     d.text((62, H - 52), "ИИнсайд · новости глазами ИИ", font=font("Manrope-Medium.ttf", 26), fill=muted, anchor="lm")
-    cube = Image.open(os.path.join(MASCOT, f"kubik-{color}-{emotion if emotion in EMOTIONS else 'sly'}.png")).convert("RGBA")
+    # кубик не должен сливаться с фоном: тёплый фон → холодный кубик и наоборот
+    warm_bg = bg[0] > bg[2] + 40
+    ccol = "cold" if (warm_bg or ios) else ("warm" if bg[2] > bg[0] + 20 else color)
+    cube = Image.open(os.path.join(MASCOT, f"kubik-{ccol}-{emotion if emotion in EMOTIONS else 'sly'}.png")).convert("RGBA")
     cube = cube.crop(cube.getbbox())
-    sc = 80 / max(cube.size)
+    sc = 84 / max(cube.size)
     cube = cube.resize((int(cube.width * sc), int(cube.height * sc)), Image.LANCZOS)
-    img.paste(cube, (W - cube.width - 60, H - cube.height - 22), cube)
+    cx, cy = W - cube.width - 60, H - cube.height - 22
+    halo = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(halo).ellipse((cx - 22, cy - 18, cx + cube.width + 22, cy + cube.height + 22), fill=(0, 0, 0, 110))
+    halo = halo.filter(ImageFilter.GaussianBlur(16))
+    img.paste(halo, (0, 0), halo)
+    img.paste(cube, (cx, cy), cube)
     img.save(out, "JPEG", quality=92)
     return out
 

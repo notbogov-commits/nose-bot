@@ -16,7 +16,7 @@ card_color: cold      # cold | warm
 card_label: Новость
 image: путь/к/своей/картинке.jpg   # вместо карточки, необязательно
 layout: card          # раскладка обложки: card | tilt | marker
-bg: orange            # цветной фон карточки, необязательно: orange | pink | mint | sky
+bg: orange            # цветной фон карточки, необязательно: ios | orange | pink | mint | sky
 theme: vice           # стилизация под тему: vice | cyber | space | hardware | ai | money | fire | ice | sunset | gold | lime
                       # фото (photo_url или image) перекрашивается в цвета темы + заголовок card_title + кубик
 pin: yes              # закрепить пост, необязательно

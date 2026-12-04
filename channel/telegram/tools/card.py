@@ -152,7 +152,7 @@ def is_night(now=None):
     return now.hour not in DAY_HOURS
 
 
-def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm", label="НОВОСТЬ", night=None):
+def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm", label="НОВОСТЬ", night=None, layout="card"):
     """Квадратная «карточка» 1080x1080 (стиль одобрен автором 2026-12-04, вариант 3):
     фото в скруглённой рамке сверху, крупный заголовок снизу, одно слово цветом темы.
     Днём (по Москве) молочный фон и чёрный текст, ночью тёмный фон и белый текст."""
@@ -192,19 +192,41 @@ def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm",
             gd.line([(0, y), (pw, y)], fill=tuple(int(c * (1 - 0.35 * t)) for c in accent))
     mask = Image.new("L", (pw, ph), 0)
     ImageDraw.Draw(mask).rounded_rectangle((0, 0, pw, ph), radius=36, fill=255)
-    img.paste(im, (60, 60), mask)
+    if layout == "tilt":
+        # фото «карточкой» под наклоном с тенью и цветной подложкой темы
+        under = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        ImageDraw.Draw(under).rounded_rectangle((70, 80, 70 + pw, 80 + ph), radius=36, fill=accent + (255,))
+        under = under.rotate(3.2, resample=Image.BICUBIC, center=(W // 2, 340))
+        img.paste(under, (0, 0), under)
+        sh = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        ImageDraw.Draw(sh).rounded_rectangle((60, 75, 60 + pw, 75 + ph), radius=36, fill=(0, 0, 0, 120))
+        sh = sh.filter(ImageFilter.GaussianBlur(22))
+        img.paste(sh, (0, 0), sh)
+        card_ = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        card_.paste(im, (60, 50), mask)
+        card_ = card_.rotate(-1.8, resample=Image.BICUBIC, center=(W // 2, 310))
+        img.paste(card_, (0, 0), card_)
+    else:
+        img.paste(im, (60, 60), mask)
     d = ImageDraw.Draw(img)
     # метка в углу фото
     lf = font("Manrope-Bold.ttf", 28)
     lw = d.textlength(label.upper(), font=lf)
     d.rounded_rectangle((84, 84, 84 + lw + 40, 136), radius=26, fill=pill)
     d.text((104, 110), label.upper(), font=lf, fill=ink, anchor="lm")
-    # заголовок: последнее слово цветом темы
-    tf, lines, lh = fit_title(d, title, W - 120, 380, max_size=120)
+    # заголовок: последнее слово цветом темы (marker — на цветной плашке, как маркером)
+    tf, lines, lh = fit_title(d, title, W - 140, 380, max_size=120)
     bottom = H - 100
     top = bottom - len(lines) * lh
     for i, line in enumerate(lines):
-        d.text((60, top + i * lh), line, font=tf, fill=accent if i == len(lines) - 1 else ink)
+        y = top + i * lh
+        last = i == len(lines) - 1
+        if layout == "marker" and last:
+            x0, y0, x1, y1 = d.textbbox((60, y), line, font=tf)
+            d.rounded_rectangle((x0 - 16, y0 - 12, x1 + 16, y1 + 12), radius=14, fill=accent)
+            d.text((60, y), line, font=tf, fill=bg)
+        else:
+            d.text((60, y), line, font=tf, fill=accent if last else ink)
     # подпись и маленький кубик
     d.text((62, H - 52), "ИИнсайд · новости глазами ИИ", font=font("Manrope-Medium.ttf", 26), fill=muted, anchor="lm")
     cube = Image.open(os.path.join(MASCOT, f"kubik-{color}-{emotion if emotion in EMOTIONS else 'sly'}.png")).convert("RGBA")

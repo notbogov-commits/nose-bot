@@ -38,6 +38,19 @@ if PALETTE == "warm":
     ANT_HALO, ANT_CORE = (255, 170, 90), (255, 244, 225)
     PART_COLS = ((255, 246, 232), (255, 200, 150))
     CUBE_HUE = 196                    # бирюза кубика (~188°) → оранжевый (~24°)
+elif PALETTE == "sky":                # спецвыпуск про Телеграм: вечернее небо, голубой + абрикос
+    BG = (13, 20, 44)
+    GRAPHITE = (26, 38, 74)
+    TEAL = (102, 196, 255)            # главный акцент — небесно-голубой
+    VIOLET = (255, 176, 136)          # второй акцент — тёплый абрикос
+    YELLOW = (255, 216, 140)
+    RED = (255, 77, 109)
+    WHITE = (244, 247, 252)
+    MUTED = (150, 166, 198)
+    EYE_WHITE, EYE_LINE, EYE_GLOW = (240, 249, 255), (196, 232, 255), (130, 205, 255)
+    ANT_HALO, ANT_CORE = (255, 180, 140), (255, 242, 230)
+    PART_COLS = ((236, 246, 255), (255, 214, 190))
+    CUBE_HUE = 1
 
 # Сетка кадра: поля 120 px, всё выравнивается по этим линиям.
 MARGIN = 120
@@ -220,6 +233,20 @@ def warm_cube(img):
     return np.clip(cv2.cvtColor(hsv, cv2.COLOR_HSV2RGB), 0, 1)
 
 
+def sky_cube(img):
+    """Перекраска кубика в «небо»: бирюза → небесно-голубой, фиолетовая антенна → абрикос."""
+    import cv2
+    hsv = cv2.cvtColor(img.astype(np.float32), cv2.COLOR_RGB2HSV)
+    h = hsv[..., 0]
+    teal = (h > 130) & (h < 232)
+    vio = (h >= 232) & (h < 340)
+    h[teal] = 203 + (h[teal] - 188) * 0.4
+    h[vio] = 22
+    hsv[..., 1] *= np.where(teal, 0.85, 0.7)
+    hsv[..., 2] = np.clip(hsv[..., 2] * 1.1, 0, 1)
+    return np.clip(cv2.cvtColor(hsv, cv2.COLOR_HSV2RGB), 0, 1)
+
+
 def hue_shift(img, deg, sat=1.0, val=1.0):
     """Поворот оттенка float-RGB картинки (0..1) на deg градусов."""
     import cv2
@@ -261,7 +288,7 @@ class Mascot:
         corner = np.array([base[:40, :40].reshape(-1, 3).max(0)]) + 0.02
         self.base = np.clip((base - corner) * 1.12, 0, 1)            # чёрный фон = прозрачный
         if CUBE_HUE:
-            self.base = warm_cube(self.base)
+            self.base = sky_cube(self.base) if PALETTE == "sky" else warm_cube(self.base)
         c1, c2 = self.eyes
         self.tilt = math.degrees(math.atan2(c2["cy"] - c1["cy"], c2["cx"] - c1["cx"]))
         lum = self.base.max(2)

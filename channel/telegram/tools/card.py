@@ -159,13 +159,13 @@ def ios_mesh(night=False, seed=7, palette="apple"):
     rnd = _r.Random(seed)
     base = (26, 20, 70) if night else (60, 70, 200)
     if palette == "orange":
-        base = (90, 30, 8) if night else (240, 110, 30)
+        base = (120, 30, 0) if night else (255, 100, 0)
     m = Image.new("RGB", (SQ, SQ), base)
     lay = Image.new("RGBA", (SQ, SQ), (0, 0, 0, 0))
     ld = ImageDraw.Draw(lay)
     cols = [(255, 95, 140), (255, 160, 60), (120, 90, 255), (40, 170, 255), (255, 70, 200)]
     if palette == "orange":
-        cols = [(255, 170, 60), (255, 90, 40), (255, 200, 90), (255, 120, 80), (230, 70, 30)]
+        cols = [(255, 150, 0), (255, 60, 0), (255, 200, 0), (255, 40, 90), (255, 120, 0)]
     for i, c in enumerate(cols):
         r = rnd.randint(300, 460)
         x, y = rnd.randint(0, SQ), rnd.randint(0, SQ)

@@ -186,8 +186,8 @@ def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm",
         d.text((78, y + 5), line, font=tf, fill=(0, 0, 0))
         d.text((72, y), line, font=tf, fill=WHITE if i < len(lines) - 1 else acc2)
     sf = font("Manrope-Bold.ttf", 30)
-    d.text((74, H - 80), "ИИнсайд", font=sf, fill=acc, anchor="lm")
-    d.text((74, H - 40), "новости глазами ИИ", font=font("Manrope-Medium.ttf", 28), fill=(220, 220, 230), anchor="lm")
+    d.text((74, H - 140), "ИИнсайд", font=sf, fill=acc, anchor="lm")
+    d.text((74, H - 100), "новости глазами ИИ", font=font("Manrope-Medium.ttf", 28), fill=(220, 220, 230), anchor="lm")
     img.save(out, "JPEG", quality=92)
     return out
 

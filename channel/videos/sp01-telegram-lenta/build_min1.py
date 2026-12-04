@@ -1,7 +1,8 @@
 """Спецвыпуск «Телеграм завёл ленту. А я завёл телеграм», первая минута (и чуть больше).
 
-Гамма «Небо» (PALETTE=sky): вечернее небо, чернильно-синий фон, небесно-голубой акцент и тёплый абрикос.
-Интерфейс Телеграма не скриншотим — рисуем схемой: телефон, строки чатов без текста, вкладка «Новости».
+Стилистика Телеграма (PALETTE=tg): тёмная тема, синий акцент, фиолетовый «премиум», фон с дудлами,
+плашки — пузыри сообщений, главы — пуш-уведомления, сверху шапка канала с закреплённым вопросом ролика.
+Интерфейс Телеграма не скриншотим — рисуем схемой. Реальные фото: Blockchain Life (официально, с подписью).
 
 Хук: каналы уезжают из списка чатов в ленту → «землетрясение» → «а я завёл канал» (QR) → вопрос ролика
 → знакомство и спецвыпуск → план из 5 уведомлений → заставка канала → уведомление 1.
@@ -10,7 +11,7 @@
         python3 build_min1.py stills t…    → render/still_*.jpg
 """
 import os
-os.environ.setdefault("PALETTE", "sky")
+os.environ.setdefault("PALETTE", "tg")
 import sys, json, math, pathlib, subprocess, functools
 import numpy as np
 import cv2
@@ -30,12 +31,13 @@ OUT.mkdir(exist_ok=True)
 T = json.load(open(HERE / "audio" / "timings.json"))
 CL = {int(k): v for k, v in json.load(open(HERE / "audio" / "clips.json")).items()}
 
-# ---------------------------------------------------------------- гамма «Небо»
-SKY = TEAL                       # небесно-голубой (главный акцент)
-APRICOT = VIOLET                 # тёплый абрикос (второй акцент)
-INK = (14, 22, 48)
-TH = dict(acc=SKY, acc2=APRICOT, fill=(22, 34, 70, 228), edge=(70, 96, 150), light=(208, 222, 244),
-          dim=(120, 138, 176), bg=BG, ink=INK)
+# ---------------------------------------------------------------- стилистика Телеграма
+SKY = TEAL                       # синий Телеграма (главный акцент)
+APRICOT = VIOLET                 # фиолетовый «премиум» (второй акцент)
+INK = (14, 22, 33)
+BUBBLE = (24, 37, 51)            # входящее сообщение в тёмной теме
+TH = dict(acc=SKY, acc2=APRICOT, fill=BUBBLE + (242,), edge=(43, 62, 84), light=(214, 226, 238),
+          dim=MUTED, bg=BG, ink=INK)
 
 
 def A():
@@ -144,27 +146,34 @@ def panel_layout(w, rows):
 
 
 @functools.lru_cache(64)
-def plate(w, h, fill, edge, radius=26):
-    """Плашка «Небо»: мягкое стекло, тонкая светлая рамка, лёгкий блик сверху."""
+def plate(w, h, fill, edge, radius=26, tail=""):
+    """Плашка-пузырь Телеграма: плоская заливка, едва заметная рамка; tail="l"/"r" — хвостик снизу."""
     ss = 2
-    img = Image.new("RGBA", (w * ss, h * ss), (0, 0, 0, 0))
+    tw = 18 if tail else 0
+    img = Image.new("RGBA", ((w + tw) * ss, h * ss), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle([0, 0, w * ss - 1, h * ss - 1], radius * ss, fill=fill, outline=edge + (200,), width=2 * ss)
-    hl = Image.new("RGBA", img.size, (0, 0, 0, 0))
-    ImageDraw.Draw(hl).rounded_rectangle([2 * ss, 2 * ss, w * ss - 3 * ss, min(h * ss - 3, 60 * ss)], radius * ss,
-                                         fill=(255, 255, 255, 14))
-    img.alpha_composite(hl)
-    return np.asarray(img.resize((w, h), Image.LANCZOS), np.float32) / 255
+    ox = tw * ss if tail == "l" else 0
+    d.rounded_rectangle([ox, 0, ox + w * ss - 1, h * ss - 1], radius * ss, fill=fill, outline=edge + (110,), width=2 * ss)
+    if tail == "l":
+        d.polygon([(ox + 2 * ss, h * ss - 44 * ss), (ox + 2 * ss, h * ss - 1), (0, h * ss - 1)], fill=fill)
+        d.rectangle([ox, h * ss - radius * ss, ox + radius * ss, h * ss - 1], fill=fill)
+    elif tail == "r":
+        x1 = w * ss
+        d.polygon([(x1 - 2 * ss, h * ss - 44 * ss), (x1 - 2 * ss, h * ss - 1), (x1 + tw * ss - 1, h * ss - 1)], fill=fill)
+        d.rectangle([x1 - radius * ss, h * ss - radius * ss, x1 - 1, h * ss - 1], fill=fill)
+    out = np.asarray(img.resize(((w + tw), h), Image.LANCZOS), np.float32) / 255
+    return out
 
 
-def panel(f, t, a, b, x, y, w, rows, edge=None, fill=None, dx=40, dy=0, align="l", vcenter=False):
+def panel(f, t, a, b, x, y, w, rows, edge=None, fill=None, dx=40, dy=0, align="l", vcenter=False, tail=""):
     k = win(t, a, b, 0.35)
     if k <= 0:
         return 0
     h, items = panel_layout(w, rows)
     y0 = (y - h / 2 if vcenter else y) + dy * (1 - k)
     x0 = x + dx * (1 - k)
-    over(f, plate(int(w), int(h), fill or TH["fill"], edge or TH["edge"]), int(x0), int(y0), k)
+    over(f, plate(int(w), int(h), fill or TH["fill"], edge or TH["edge"], 26, tail), int(x0 - (18 if tail == "l" else 0)),
+         int(y0), k)
     tx = x0 + PAD if align == "l" else x0 + w / 2
     an = "lm" if align == "l" else "mm"
     for it in items:
@@ -205,47 +214,74 @@ def _grain(seed=7, a=0.006):
     return np.random.default_rng(seed).normal(0, a, (H, W, 1)).astype(np.float32)
 
 
+def _doodles(tile=720, seed=11):
+    """Узор-обои в духе чатов Телеграма: свои простые дудлы тонкой линией (самолётики, звёзды, сердца,
+    облачка, кружки, молнии, ноты). Плитка повторяется по экрану."""
+    ss = 2
+    T_ = tile * ss
+    img = Image.new("L", (T_, T_), 0)
+    d = ImageDraw.Draw(img)
+    rnd = np.random.default_rng(seed)
+    lw = 3 * ss
+    cells = 8
+    for gy in range(cells):
+        for gx in range(cells):
+            cx_ = (gx + 0.5 + rnd.uniform(-0.18, 0.18)) * T_ / cells
+            cy_ = (gy + 0.5 + rnd.uniform(-0.18, 0.18)) * T_ / cells
+            r = T_ / cells * rnd.uniform(0.17, 0.25)
+            kind = (gx + gy * 3 + int(rnd.integers(0, 7))) % 7
+            if kind == 0:      # самолётик
+                pts = [(cx_ - r, cy_), (cx_ + r, cy_ - r * 0.7), (cx_ + r * 0.3, cy_ + r * 0.8), (cx_ - r, cy_)]
+                d.line(pts, fill=255, width=lw, joint="curve")
+                d.line([(cx_ - 0.1 * r, cy_ + 0.25 * r), (cx_ + r, cy_ - r * 0.7)], fill=255, width=lw)
+            elif kind == 1:    # звезда
+                pts = []
+                for i in range(11):
+                    ang = -math.pi / 2 + i * math.pi / 5
+                    rr = r if i % 2 == 0 else r * 0.45
+                    pts.append((cx_ + rr * math.cos(ang), cy_ + rr * math.sin(ang)))
+                d.line(pts, fill=255, width=lw, joint="curve")
+            elif kind == 2:    # сердце
+                d.arc([cx_ - r, cy_ - r * 0.8, cx_, cy_ + r * 0.1], 150, 360, fill=255, width=lw)
+                d.arc([cx_, cy_ - r * 0.8, cx_ + r, cy_ + r * 0.1], 180, 30, fill=255, width=lw)
+                d.line([(cx_ - r * 0.93, cy_ - r * 0.15), (cx_, cy_ + r * 0.8), (cx_ + r * 0.93, cy_ - r * 0.15)],
+                       fill=255, width=lw, joint="curve")
+            elif kind == 3:    # облачко-пузырь
+                d.rounded_rectangle([cx_ - r, cy_ - r * 0.6, cx_ + r, cy_ + r * 0.5], r * 0.5, outline=255, width=lw)
+                d.line([(cx_ - r * 0.5, cy_ + r * 0.5), (cx_ - r * 0.7, cy_ + r * 0.95), (cx_ - r * 0.1, cy_ + r * 0.5)],
+                       fill=255, width=lw)
+            elif kind == 4:    # кружки
+                d.ellipse([cx_ - r * 0.6, cy_ - r * 0.6, cx_ + r * 0.6, cy_ + r * 0.6], outline=255, width=lw)
+                d.ellipse([cx_ + r * 0.5, cy_ - r, cx_ + r * 0.9, cy_ - r * 0.6], outline=255, width=lw)
+            elif kind == 5:    # молния
+                d.line([(cx_ + r * 0.2, cy_ - r), (cx_ - r * 0.4, cy_ + r * 0.1), (cx_ + r * 0.2, cy_ + r * 0.1),
+                        (cx_ - r * 0.2, cy_ + r)], fill=255, width=lw, joint="curve")
+            else:              # нота
+                d.ellipse([cx_ - r * 0.7, cy_ + r * 0.3, cx_ - r * 0.1, cy_ + r * 0.8], outline=255, width=lw)
+                d.line([(cx_ - r * 0.1, cy_ + r * 0.55), (cx_ - r * 0.1, cy_ - r * 0.8), (cx_ + r * 0.6, cy_ - r * 0.5)],
+                       fill=255, width=lw)
+    return np.asarray(img.resize((tile, tile), Image.LANCZOS), np.float32) / 255
+
+
 def sky_bg():
-    """Вечернее небо: чернильно-синий сверху, синее к горизонту, тёплое абрикосовое зарево справа внизу,
-    редкие звёзды, мягкие облака и тонкая сеть нейронов по краям."""
-    if "sky" not in _BG:
+    """Тёмная тема Телеграма: графитово-синий фон, мягкие синие и фиолетовые пятна (как градиентные обои),
+    поверх — едва заметные дудлы."""
+    if "tg" not in _BG:
         yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
         v = yy / H
-        stops = [(0, (10, 15, 34)), (0.5, (16, 26, 58)), (0.85, (30, 48, 98)), (1.0, (52, 66, 122))]
-        f = np.zeros((H, W, 3), np.float32)
-        for (a, ca), (b, cb) in zip(stops, stops[1:]):
-            m = (v >= a) & (v <= b)
-            u = ((v - a) / (b - a))[..., None]
-            f = np.where(m[..., None], np.array(ca) / 255 * (1 - u) + np.array(cb) / 255 * u, f)
+        f = (np.array((14, 22, 33), np.float32) * (1 - v[..., None]) + np.array((17, 27, 40), np.float32) * v[..., None]) / 255
 
         def glow(cx, cy, rx, ry, col, a):
             r = ((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2
             return np.exp(-r)[..., None] * np.array(col, np.float32) / 255 * a
-        f = f + glow(W * 0.82, H * 1.05, 900, 380, APRICOT, 0.30) + glow(W * 0.15, H * 1.1, 700, 300, (255, 140, 160), 0.10)
-        f = f + glow(SPLIT_L, CY + 30, 520, 420, SKY, 0.05)
-        # облака: размытые полосы шума у горизонта
-        rnd = np.random.default_rng(5)
-        cl = Image.new("L", (W // 4, H // 4), 0)
-        d = ImageDraw.Draw(cl)
-        for _ in range(26):
-            cx_, cy_ = rnd.uniform(0, W // 4), rnd.uniform(H // 4 * 0.62, H // 4 * 0.98)
-            rw, rh = rnd.uniform(40, 120), rnd.uniform(5, 12)
-            d.ellipse([cx_ - rw, cy_ - rh, cx_ + rw, cy_ + rh], fill=int(rnd.uniform(50, 110)))
-        from PIL import ImageFilter
-        cl = np.asarray(cl.filter(ImageFilter.GaussianBlur(9)).resize((W, H), Image.BICUBIC), np.float32)[..., None] / 255
-        warm = np.clip((xx / W - 0.3) / 0.7, 0, 1)[..., None]
-        ccol = np.array((120, 140, 200), np.float32) / 255 * (1 - warm) + np.array((255, 190, 160), np.float32) / 255 * warm
-        f = f * (1 - cl * 0.25) + ccol * cl * 0.25
-        # звёзды в верхней половине
-        st = np.zeros((H, W), np.float32)
-        for _ in range(140):
-            x, y = int(rnd.uniform(0, W)), int(rnd.uniform(0, H * 0.55))
-            st[y, x] = rnd.uniform(0.3, 1.0) * (1 - y / (H * 0.6))
-        st = cv2.GaussianBlur(st, (0, 0), 1.1) * 4
-        f = f + st[..., None] * np.array((220, 232, 255), np.float32) / 255 * 0.5
-        f = f + background(net_only=True, alpha=0.12) * 0.6
-        _BG["sky"] = np.clip(f * broll.vignette(0.3) + _grain(), 0, 1)
-    return _BG["sky"]
+        f = f + glow(W * 0.08, H * 0.05, 900, 560, SKY, 0.16) + glow(W * 0.95, H * 1.0, 1000, 600, APRICOT, 0.14)
+        f = f + glow(W * 0.62, H * 0.42, 700, 500, (60, 120, 200), 0.05)
+        tile = _doodles()
+        reps = (H // tile.shape[0] + 1, W // tile.shape[1] + 1)
+        dd = np.tile(tile, reps)[:H, :W]
+        f = f + dd[..., None] * np.array((150, 190, 230), np.float32) / 255 * 0.045
+        _BG["tg"] = np.clip(f * broll.vignette(0.25) + _grain(), 0, 1)
+    return _BG["tg"]
 
 
 # ---------------------------------------------------------------- значки
@@ -289,31 +325,112 @@ def megaphone(size, col):
 ROW_H = 92
 
 
-def chat_row(f, x, y, w, kind, k, seed=0, hl=0.0):
-    """Строка списка: аватарка + две полоски. kind: «chat» (человек) или «chan» (канал, с рупором)."""
+AV_COLS = [(229, 100, 88), (242, 160, 76), (153, 125, 240), (99, 196, 114), (82, 189, 214), (236, 112, 166)]
+
+
+def chat_row(f, x, y, w, kind, k, seed=0, hl=0.0, badge=True):
+    """Строка списка: аватарка + две полоски + время; у канала — рупор и синий бейдж непрочитанного."""
     if k <= 0:
         return
     rnd = np.random.default_rng(seed)
     if hl > 0:
-        over(f, plate(int(w), ROW_H - 8, (102, 196, 255, int(40 * hl)), SKY, 20), int(x), int(y + 4), k)
+        over(f, plate(int(w), ROW_H - 8, (43, 82, 120, int(150 * hl)), SKY, 20), int(x), int(y + 4), k)
     av = 60
     cy_ = y + ROW_H / 2
-    col = SKY if kind == "chan" else tuple(int(c) for c in rnd.choice([(255, 176, 136), (150, 205, 170), (190, 170, 255), (255, 210, 140)]))
+    col = SKY if kind == "chan" else AV_COLS[(seed * 5 + 1) % len(AV_COLS)]
     over(f, circle(av, col), int(x + 16), int(cy_ - av / 2), k)
     if kind == "chan":
-        over(f, megaphone(34, INK), int(x + 16 + 13), int(cy_ - 17), k)
-    l1 = int((w - av - 60) * rnd.uniform(0.45, 0.7))
-    l2 = int((w - av - 60) * rnd.uniform(0.6, 0.9))
-    over(f, rrect((l1, 16), 8, (236, 242, 255, 230)), int(x + av + 36), int(cy_ - 20), k)
-    over(f, rrect((l2, 14), 7, (150, 168, 206, 170)), int(x + av + 36), int(cy_ + 8), k)
+        over(f, megaphone(34, WHITE), int(x + 16 + 13), int(cy_ - 17), k)
+    l1 = int((w - av - 120) * rnd.uniform(0.45, 0.7))
+    l2 = int((w - av - 120) * rnd.uniform(0.6, 0.9))
+    over(f, rrect((l1, 16), 8, (236, 242, 250, 235)), int(x + av + 36), int(cy_ - 20), k)
+    over(f, rrect((l2, 14), 7, MUTED + (190,)), int(x + av + 36), int(cy_ + 8), k)
+    if not badge:
+        return
+    over(f, rrect((40, 12), 6, MUTED + (150,)), int(x + w - 60), int(cy_ - 20), k)
+    if kind == "chan":
+        over(f, circle(28, SKY), int(x + w - 54), int(cy_ + 2), k)
 
 
 PH_W, PH_H = 460, 860
 
 
 def phone_frame(f, x, y, k, w=PH_W, h=PH_H):
-    over(f, rrect((w, h), 58, (12, 18, 40, 250), SKY + (255,), 3), int(x), int(y), k)
+    over(f, rrect((w, h), 58, (23, 33, 43, 252), (60, 78, 98, 255), 3), int(x), int(y), k)
+    over(f, rrect((w - 6, 120), 54, (33, 48, 64, 255)), int(x + 3), int(y + 3), k)
     over(f, rrect((140, 26), 13, (0, 0, 0, 255)), int(x + w / 2 - 70), int(y + 22), k)
+
+
+# ---------------------------------------------------------------- реальные фото и видео в рамке
+ASSETS = HERE / "assets"
+
+
+@functools.lru_cache(24)
+def _still(name, crop=None):
+    im = Image.open(ASSETS / name).convert("RGB")
+    if crop:
+        im = im.crop(crop)
+    return np.asarray(im)
+
+
+@functools.lru_cache(32)
+def _mask(w, h):
+    return rrect((w, h), 22, (255, 255, 255, 255))[..., 3:4]
+
+
+def _cover(img, w, h, fx=0.5, fy=0.5):
+    ih, iw = img.shape[:2]
+    sc = max(w / iw, h / ih)
+    cw, ch = int(w / sc), int(h / sc)
+    x0 = int((iw - cw) * fx)
+    y0 = int((ih - ch) * fy)
+    return cv2.resize(np.ascontiguousarray(img[y0:y0 + ch, x0:x0 + cw]), (w, h), interpolation=cv2.INTER_AREA)
+
+
+def _clip(name, mw=1280, mh=720, ss=0.0, dur=None):
+    broll.CACHE.mkdir(exist_ok=True)
+    out = broll.CACHE / f"sp01_{pathlib.Path(name).stem}_{ss:g}.npy"
+    if not out.exists():
+        cmd = ["ffmpeg", "-nostdin", "-v", "error", "-ss", str(ss)] + (["-t", str(dur)] if dur else []) + [
+            "-i", str(ASSETS / name), "-vf", f"fps={FPS},scale={mw}:{mh}:force_original_aspect_ratio=increase,crop={mw}:{mh}",
+            "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
+        raw = subprocess.check_output(cmd)
+        np.save(out, np.frombuffer(raw, np.uint8).reshape(-1, mh, mw, 3))
+    return np.load(out, mmap_mode="r")
+
+
+def media(f, t, a, b, name, x0, y0, w, h, cap=None, crop=None, fade=0.4, dy=24, dx=0, zoom=0.06, fx=0.5, fy=0.5,
+          clip=None):
+    """Фото (Кен Бёрнс) или видео в рамке-плашке. cap — подпись-источник в плашке внизу слева."""
+    k = win(t, a, b, fade)
+    if k <= 0:
+        return 0
+    u = min(1.0, max(0.0, (t - a) / max(b - a, 0.1)))
+    if clip:
+        arr = _clip(name, *clip)
+        n = len(arr)
+        per = 2 * (n - 1)
+        q = ((t - a) * FPS) % per
+        i = int(q if q < n else per - q)
+        fr = _cover(arr[min(i, n - 1)], w, h, fx, fy).astype(np.float32) / 255
+    else:
+        z = 1 + zoom * u
+        big = _cover(_still(name, crop), int(w * (1 + zoom)), int(h * (1 + zoom)), fx, fy)
+        cw, ch = int(w * (1 + zoom) / z), int(h * (1 + zoom) / z)
+        ox = int((big.shape[1] - cw) / 2)
+        oy = int((big.shape[0] - ch) / 2)
+        fr = cv2.resize(np.ascontiguousarray(big[oy:oy + ch, ox:ox + cw]), (w, h), interpolation=cv2.INTER_LINEAR)
+        fr = fr.astype(np.float32) / 255
+    yy = int(y0 + dy * (1 - k))
+    xx = int(x0 + dx * (1 - k))
+    over(f, rrect((w + 20, h + 20), 26, (0, 0, 0, 110)), xx - 10, yy - 4, k * 0.8)
+    over(f, np.concatenate([np.clip(fr, 0, 1), _mask(w, h)], 2), xx, yy, k)
+    over(f, plate(int(w), int(h), (0, 0, 0, 0), TH["edge"], 22), xx, yy, k)
+    if cap:
+        cw_ = text_size(cap.upper(), "Manrope-Bold", 34)[0] + 48
+        over(f, plate(int(cw_), 60, (14, 22, 33, 225), TH["edge"], 30), xx + 20, yy + h - 80, k)
+        label(f, cap, xx + 20 + cw_ / 2, yy + h - 50, k, WHITE)
+    return k
 
 
 # ---------------------------------------------------------------- хук: каналы уезжают в ленту
@@ -340,6 +457,7 @@ def hook(f, t):
         dx = -40 * (1 - kp)
         phone_frame(f, PX + dx, PY, kp)
         label(f, "Чаты", PX + dx + PH_W / 2, PY + 96, kp, TH["light"])
+        tab_bar(f, PX + dx, PY + PH_H - 74, PH_W, kp, ease((t - fly + 0.5) / 0.35))
         chans = [i for i, c in enumerate(CHATS) if c == "chan"]
         slots = _slots()
         # люди: строки поднимаются, занимая место уехавших каналов
@@ -358,12 +476,42 @@ def hook(f, t):
                 y = y0 + (sy - y0) * u - math.sin(math.pi * u) * 60
                 w = PH_W - 40 + (sw - PH_W + 40) * u
                 chat_row(f, x, y, w, kind, min(kp, win(t, a0, b0, 0.4)), seed=i, hl=1 - u if t < fly else 0.4 * (1 - u) + 0.0)
-    # текст до перелёта
+    # первая фраза: реальное фото со сцены и пузырь с датой
     b1 = S(0, 1) - 0.15
-    X = 700
-    el(f, t, S(0) + 0.1, b1, "label", "2 декабря", X, CY - 130, APRICOT, "lm")
-    el(f, t, S(0) + 0.4, b1, "title", "Телеграм", X, CY - 30, WHITE, "lm")
-    el(f, t, WT(0, 0, "чего не"), b1, "text", "Сделал то, чего не делал никогда", X, CY + 80, TH["light"], "lm")
+    media(f, t, S(0) - 0.2, b1, "src/bl-durov-stage.jpg", 700, 96, 1100, 560, cap="Фото: Блокчейн Лайф", dx=40, dy=0,
+          zoom=0.10, fy=0.45)
+    panel(f, t, S(0) + 0.15, b1, 718, 690, 1082,
+          [("label", "Дубай · 2 декабря", APRICOT), ("title", "Телеграм", WHITE),
+           ("text", "Сделал то, чего не делал никогда", TH["light"], WT(0, 0, "чего не"))], tail="l", dy=20, dx=0)
+
+
+def news_tabs(f, x, y, k, kb):
+    """Две вкладки раздела «Новости», как в Телеграме: «Для вас» и «Добавленные».
+    kb — насколько активна «Для вас» (иначе активна «Добавленные»)."""
+    if k <= 0:
+        return
+    tabs = [("ДЛЯ ВАС", APRICOT, kb), ("ДОБАВЛЕННЫЕ", SKY, 1 - kb)]
+    for s_, col, act in tabs:
+        w_ = chip_w(s_, 34)
+        chip(f, s_, x + w_ / 2, y, k, TH["light"], TH["edge"], size=34)
+        if act > 0:
+            chip(f, s_, x + w_ / 2, y, k * act, INK, col, size=34, fill=col + (255,))
+        x += w_ + 16
+
+
+def tab_bar(f, x, y, w, k, kn=0.0):
+    """Нижняя панель телефона: «Чаты» и новая кнопка «Новости». kn — нажата ли «Новости»."""
+    if k <= 0:
+        return
+    over(f, rrect((int(w - 24), 66), 33, (33, 48, 64, 255)), int(x + 12), int(y), k)
+    for i, s_ in enumerate(["ЧАТЫ", "НОВОСТИ"]):
+        cx_ = x + w * (0.27 + 0.46 * i)
+        act = (1 - kn) if i == 0 else kn
+        w_ = chip_w(s_, 34) - 24
+        if act > 0:
+            over(f, rrect((int(w_), 54), 27, SKY + (255,)), int(cx_ - w_ / 2), int(y + 6), k * act)
+        put_text(f, s_, cx_, y + 33, "Manrope-Bold", 34, MUTED, k * (1 - act))
+        put_text(f, s_, cx_, y + 33, "Manrope-Bold", 34, INK, k * act)
 
 
 def news_panel(f, t, b0):
@@ -372,16 +520,16 @@ def news_panel(f, t, b0):
     if kn > 0:
         h = 560
         over(f, plate(NW, h, TH["fill"], TH["edge"]), int(NX + 40 * (1 - kn)), NY, kn)
-        over(f, plane_icon(56, INK, SKY), int(NX + PAD), NY + 26, kn)
+        over(f, plane_icon(56, WHITE, SKY), int(NX + PAD), NY + 26, kn)
         text(f, "Новости", NX + PAD + 76, NY + 54, kn, WHITE, "lm")
-        label(f, "Подписки", NX + PAD, NY + 140, kn, A(), "lm")
         kr = win(t, S(0, 2) - 0.1, b0, 0.4)
+        news_tabs(f, NX + PAD, NY + 130, kn, kr)
         if kr > 0:
             yr = NY + 170 + 2 * (ROW_H + 10) + 30
-            label(f, "Рекомендации", NX + PAD, yr, kr, APRICOT, "lm")
+            label(f, "Вкладка «Для вас»", NX + PAD, yr, kr, APRICOT, "lm")
             for j in range(2):
                 xx, yy = NX + PAD + j * 450, yr + 30 + 20 * (1 - kr)
-                chat_row(f, xx, yy, 420, "chan", kr, seed=20 + j)
+                chat_row(f, xx, yy, 420, "chan", kr, seed=20 + j, badge=False)
                 over(f, circle(44, APRICOT), int(xx + 420 - 64), int(yy + ROW_H / 2 - 22), kr)
                 over(f, rrect((22, 5), 2, INK + (255,)), int(xx + 420 - 53), int(yy + ROW_H / 2 - 2), kr)
                 over(f, rrect((5, 22), 2, INK + (255,)), int(xx + 420 - 44), int(yy + ROW_H / 2 - 11), kr)
@@ -574,7 +722,7 @@ def intro(f, t):
     el(f, t, S(4, 2) + 0.3, b2, "title", "Спецвыпуск", SPLIT_X, CY + 40, APRICOT, "lm", glow=10)
     b3 = S(4, 4) - 0.15
     panel(f, t, S(4, 3) - 0.05, b3, SPLIT_X, CY, SPLIT_W,
-          [("label", "Обещанный ролик", None), ("gap", 6), ("text", "Кого я заменю, а кого никогда", WHITE),
+          [("label", "Обещанный ролик", None), ("gap", 6), ("text", "Как я устроен", WHITE), ("text", "И как я вижу вас", WHITE),
            ("gap", 18), ("text", "Выйдет следующим", APRICOT, WT(4, 3, "выйдет"))], vcenter=True)
     b4 = LINE[4].e + 0.4
     el(f, t, S(4, 4), b4, "label", "Но", SPLIT_X, CY - 110, A(), "lm")
@@ -600,7 +748,7 @@ def plan(f, t):
         hl = ease((t - MINE) / 0.4) if i == 2 else (ease((t - S(5, 7)) / 0.4) if i == 4 else 0)
         edge = tuple(int(a + (b - a) * hl) for a, b in zip(TH["edge"], APRICOT))
         over(f, plate(SPLIT_W, 96, TH["fill"], edge, 24), int(x), int(y - 48), k)
-        over(f, plane_icon(60, INK, SKY), int(x + 22), int(y - 30), k)
+        over(f, plane_icon(60, WHITE, SKY), int(x + 22), int(y - 30), k)
         col = tuple(int(a + (b - a) * hl) for a, b in zip(WHITE, APRICOT))
         text(f, name, x + 104, y, k, col, "lm")
         if hl > 0.02:
@@ -664,35 +812,76 @@ def sting(f, t):
 
 
 # ---------------------------------------------------------------- главы: «уведомления»
-def chapter_card(f, t, cue, num, l1, l2, until):
+@functools.lru_cache(8)
+def tg_avatar(size):
+    """Аватарка канала (круг)."""
+    Sz = size * 3
+    a = Image.open(ASSETS / "tg-avatar.jpg").convert("RGBA").resize((Sz, Sz), Image.LANCZOS)
+    m_ = Image.new("L", (Sz, Sz), 0)
+    ImageDraw.Draw(m_).ellipse([0, 0, Sz - 1, Sz - 1], fill=255)
+    a.putalpha(m_)
+    return np.asarray(a.resize((size, size), Image.LANCZOS), np.float32) / 255
+
+
+PUSH_W, PUSH_H = 1000, 150
+
+
+def push(f, t, a, b, x, y, head, body, k_extra=1.0, col=None):
+    """Пуш-уведомление: аватарка канала, имя («ИИнсайд» капсом), строка уведомления. Въезжает сверху."""
+    k = win(t, a, b, 0.4) * k_extra
+    if k <= 0:
+        return 0
+    pop = back_out((t - a) / 0.5, 1.6)
+    yy = y - 60 * (1 - min(1.0, pop))
+    w = max(PUSH_W, int(text_size(body, "Manrope-Bold", 48)[0] + 230))
+    x0 = x - w / 2
+    over(f, rrect((w + 24, PUSH_H + 24), 40, (0, 0, 0, 90)), int(x0 - 12), int(yy - 4), k * 0.8)
+    over(f, plate(int(w), PUSH_H, (33, 48, 64, 248), (70, 96, 122), 34), int(x0), int(yy), k)
+    over(f, tg_avatar(96), int(x0 + 28), int(yy + 27), k)
+    over(f, circle(26, col or SKY), int(x0 + 100), int(yy + 22), k)
+    label(f, head, x0 + 150, yy + 50, k, col or SKY, "lm")
+    text(f, body, x0 + 150, yy + 102, k, WHITE, "lm")
+    return k
+
+
+def chapter_card(f, t, cue, num, l1, l2, until, head=None, body="Новая глава"):
+    """Глава как пуш-уведомление: баннер «ИИнсайд · уведомление N» въезжает сверху, ниже — крупное название."""
     k = win(t, cue.s + 0.05, until, 0.45)
     if not k:
         return
-    pop = back_out((t - cue.s - 0.1) / 0.5, 2.0)
-    sz = max(2, int(120 * min(pop, 1.2)))
-    g = radial(160, SKY, 2.0)
-    screen(f, g, int(CX - g.shape[1] / 2), int(CY - 250 - g.shape[0] / 2), 0.5 * k)
-    over(f, plane_icon(sz, INK, SKY), int(CX - sz / 2), int(CY - 250 - sz / 2), k)
-    kd = min(k, ease((t - cue.s - 0.5) / 0.3))
-    over(f, circle(34, APRICOT), int(CX + 34), int(CY - 310), kd)
-    dy = 24 * (1 - k)
-    label(f, f"Уведомление {num}", CX, CY - 130 + dy, k)
-    lw = int(160 * k)
-    over(f, rrect((max(lw, 2), 4), 2, A() + (255,)), CX - lw // 2, int(CY - 92 + dy), k)
-    k1 = min(k, ease((t - cue.s - 0.35) / 0.45))
-    k2 = min(k, ease((t - cue.s - 0.75) / 0.45))
+    g = radial(260, SKY, 2.0)
+    screen(f, g, int(CX - g.shape[1] / 2), int(CY - 20 - g.shape[0] / 2), 0.25 * k)
+    push(f, t, cue.s + 0.05, until, CX, CY - 330, head or f"ИИнсайд · уведомление {num}", body)
+    k1 = min(k, ease((t - cue.s - 0.45) / 0.45))
+    k2 = min(k, ease((t - cue.s - 0.8) / 0.45))
     title(f, l1, CX, CY + 10 + 30 * (1 - k1), k1)
     title(f, l2, CX, CY + 120 + 30 * (1 - k2), k2, A(), glow=10)
 
 
-def chapter_hud(f, t, since, num, name, length):
+QUESTION = "Зачем подписываться на канал нейросети?"
+HUD_Y, HUD_H = 30, 124
+
+
+def chapter_hud(f, t, since, num, name, length, pin=True):
+    """Шапка канала как в Телеграме: аватарка, «ИИнсайд», строка статуса = текущая глава;
+    справа закреплённое сообщение — главный вопрос ролика (держит интригу до финала)."""
     k = ease((t - since) / 0.5)
     if k <= 0:
         return
-    dx = -20 * (1 - k)
-    over(f, plane_icon(56, INK, SKY), int(MARGIN + dx), 64, k)
-    over(f, circle(22, APRICOT), int(MARGIN + dx + 40), 58, k)
-    label(f, f"{num} · {name}", MARGIN + 76 + dx, 92, k, TH["light"], "lm")
+    dy = -24 * (1 - k)
+    w = W - 2 * MARGIN
+    over(f, plate(int(w), HUD_H, (23, 33, 43, 236), TH["edge"], 30), MARGIN, int(HUD_Y + dy), k)
+    over(f, tg_avatar(84), MARGIN + 24, int(HUD_Y + 20 + dy), k)
+    label(f, "ИИнсайд", MARGIN + 130, HUD_Y + 42 + dy, k, WHITE, "lm")
+    label(f, f"{num} · {name}", MARGIN + 130, HUD_Y + 86 + dy, k, MUTED, "lm")
+    if pin:
+        kp = min(k, ease((t - since - 0.6) / 0.5))
+        qw = text_size(QUESTION.upper(), "Manrope-Bold", 34)[0]
+        xr = W - MARGIN - 32
+        xq = xr - qw
+        over(f, rrect((6, 84), 3, APRICOT + (255,)), int(xq - 26), int(HUD_Y + 20 + dy), kp)
+        label(f, "Закреплено", xq, HUD_Y + 42 + dy, kp, APRICOT, "lm")
+        label(f, QUESTION, xq, HUD_Y + 86 + dy, kp, WHITE, "lm")
     y = H - 64
     full = W - 2 * MARGIN
     p = min(1.0, max(0.0, (t - since) / length))
@@ -708,11 +897,11 @@ CH1_LEN = 150.0
 
 
 def tabs_in(f, x, y, w, k):
-    """Внутри вкладки два раздела: «Подписки» и «Рекомендации» (схема)."""
+    """Внутри «Новостей» две вкладки: «Добавленные» и «Для вас» (как в Телеграме)."""
     tt = TNOW[0]
     ka = min(k, ease((tt - S(6, 2)) / 0.35))
     kb = min(k, ease((tt - S(6, 2) - 0.5) / 0.35))
-    for i, (s, col, kk) in enumerate([("Подписки", SKY, ka), ("Рекомендации", APRICOT, kb)]):
+    for i, (s, col, kk) in enumerate([("Вкладка «Добавленные»", SKY, ka), ("Вкладка «Для вас»", APRICOT, kb)]):
         if kk <= 0:
             continue
         yy = y + i * 96 + 12 * (1 - kk)
@@ -723,11 +912,16 @@ def tabs_in(f, x, y, w, k):
 TNOW = [0.0]
 
 
+CH1_B = [None]          # конец сцены главы 1 (в полном ролике — начало строки 7)
+
+
 def chapter1(f, t):
     b0 = S(6, 1) - 0.2
-    el(f, t, S(6) - 0.1, b0, "label", "Дубай · 2 декабря", SPLIT_X, CY - 60, APRICOT, "lm")
-    el(f, t, S(6) + 0.3, b0, "title", "Конференция", SPLIT_X, CY + 40, WHITE, "lm")
-    b = END + 1
+    media(f, t, S(6) - 0.2, b0, "src/bl-durov-live.jpg", SPLIT_X, 196, SPLIT_W, 470, cap="Фото: Блокчейн Лайф",
+          crop=(0, 60, 400, 450), fx=0.5, fy=0.2, zoom=0.08, dx=40, dy=0)
+    panel(f, t, S(6), b0, SPLIT_X + 18, 700, SPLIT_W - 18,
+          [("label", "Дубай · 2 декабря", APRICOT), ("title", "Конференция", WHITE)], tail="l", dx=0, dy=20)
+    b = CH1_B[0] or END + 1
     el(f, t, S(6, 1), b, "label", "Павел Дуров показывает", SPLIT_X, CY - 250, A(), "lm")
     el(f, t, S(6, 1) + 0.3, b, "text", "Новую вкладку", SPLIT_X, CY - 180, TH["light"], "lm")
     panel(f, t, WT(6, 1, "Новости") - 0.3, b, SPLIT_X, CY - 110, SPLIT_W,

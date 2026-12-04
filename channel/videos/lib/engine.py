@@ -38,6 +38,19 @@ if PALETTE == "warm":
     ANT_HALO, ANT_CORE = (255, 170, 90), (255, 244, 225)
     PART_COLS = ((255, 246, 232), (255, 200, 150))
     CUBE_HUE = 196                    # бирюза кубика (~188°) → оранжевый (~24°)
+elif PALETTE == "tg":                 # спецвыпуск про Телеграм: тёмная тема Телеграма, фирменный синий + премиум-фиолетовый
+    BG = (14, 22, 33)
+    GRAPHITE = (23, 33, 43)
+    TEAL = (52, 176, 240)             # главный акцент — синий Телеграма
+    VIOLET = (160, 120, 255)          # второй акцент — премиум-фиолетовый
+    YELLOW = (255, 214, 120)
+    RED = (255, 77, 109)
+    WHITE = (245, 247, 250)
+    MUTED = (125, 143, 165)
+    EYE_WHITE, EYE_LINE, EYE_GLOW = (240, 249, 255), (196, 232, 255), (120, 200, 255)
+    ANT_HALO, ANT_CORE = (180, 150, 255), (245, 240, 255)
+    PART_COLS = ((230, 244, 255), (200, 185, 255))
+    CUBE_HUE = 1
 elif PALETTE == "sky":                # спецвыпуск про Телеграм: вечернее небо, голубой + абрикос
     BG = (13, 20, 44)
     GRAPHITE = (26, 38, 74)
@@ -241,7 +254,7 @@ def sky_cube(img):
     teal = (h > 130) & (h < 232)
     vio = (h >= 232) & (h < 340)
     h[teal] = 203 + (h[teal] - 188) * 0.4
-    h[vio] = 22
+    h[vio] = 262 if PALETTE == "tg" else 22
     hsv[..., 1] *= np.where(teal, 0.85, 0.7)
     hsv[..., 2] = np.clip(hsv[..., 2] * 1.1, 0, 1)
     return np.clip(cv2.cvtColor(hsv, cv2.COLOR_HSV2RGB), 0, 1)
@@ -288,7 +301,7 @@ class Mascot:
         corner = np.array([base[:40, :40].reshape(-1, 3).max(0)]) + 0.02
         self.base = np.clip((base - corner) * 1.12, 0, 1)            # чёрный фон = прозрачный
         if CUBE_HUE:
-            self.base = sky_cube(self.base) if PALETTE == "sky" else warm_cube(self.base)
+            self.base = sky_cube(self.base) if PALETTE in ("sky", "tg") else warm_cube(self.base)
         c1, c2 = self.eyes
         self.tilt = math.degrees(math.atan2(c2["cy"] - c1["cy"], c2["cx"] - c1["cx"]))
         lum = self.base.max(2)

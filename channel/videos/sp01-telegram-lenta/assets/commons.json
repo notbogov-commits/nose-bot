@@ -1,0 +1,90 @@
+{
+ "durov-2013.jpg": {
+  "title": "File:TechCrunch Disrupt Europe Berlin 2013 (10536888854).jpg",
+  "author": "TechCrunch",
+  "license": "CC BY 2.0",
+  "page": "https://commons.wikimedia.org/wiki/File:TechCrunch_Disrupt_Europe_Berlin_2013_(10536888854).jpg",
+  "size": [
+   1920,
+   1272
+  ],
+  "dur": null
+ },
+ "durov-portrait.jpg": {
+  "title": "File:Pavel Durov sitting portrait.jpg",
+  "author": "NickLubushko",
+  "license": "CC BY-SA 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Pavel_Durov_sitting_portrait.jpg",
+  "size": [
+   800,
+   1200
+  ],
+  "dur": null
+ },
+ "zuckerberg-2005.jpg": {
+  "title": "File:MarkZuckerberg.jpg",
+  "author": "Elaine Chan and Priscilla Chan",
+  "license": "CC BY 2.5",
+  "page": "https://commons.wikimedia.org/wiki/File:MarkZuckerberg.jpg",
+  "size": [
+   453,
+   604
+  ],
+  "dur": null
+ },
+ "dubai-night.jpg": {
+  "title": "File:Dubai night skyline.jpg",
+  "author": ".EVO. from UAE",
+  "license": "CC BY 2.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Dubai_night_skyline.jpg",
+  "size": [
+   900,
+   600
+  ],
+  "dur": null
+ },
+ "servers.jpg": {
+  "title": "File:Datacenter Server Racks (22370909788).jpg",
+  "author": "Carl Lender from Sunrise, USA",
+  "license": "CC BY 2.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Datacenter_Server_Racks_(22370909788).jpg",
+  "size": [
+   6000,
+   4000
+  ],
+  "dur": null
+ },
+ "tg-icon-phone.jpg": {
+  "title": "File:Telegram app icon on smartphone screen (perspective render) (49896396508).jpg",
+  "author": "Yuri Samoilov",
+  "license": "CC BY 2.0",
+  "page": "https://commons.wikimedia.org/wiki/File:Telegram_app_icon_on_smartphone_screen_(perspective_render)_(49896396508).jpg",
+  "size": [
+   2000,
+   1336
+  ],
+  "dur": null
+ },
+ "starship-ift5.webm": {
+  "title": "File:SpaceX Starship integrated flight test -5 - launch and catch - 13 October 2024.webm",
+  "author": "Anne Toal",
+  "license": "CC BY 3.0",
+  "page": "https://commons.wikimedia.org/wiki/File:SpaceX_Starship_integrated_flight_test_-5_-_launch_and_catch_-_13_October_2024.webm",
+  "size": [
+   1920,
+   1080
+  ],
+  "dur": 59.938
+ },
+ "attention.webm": {
+  "title": "File:The most powerful attention-consuming tools in the history of the world.webm",
+  "author": "John Green",
+  "license": "CC BY 4.0",
+  "page": "https://commons.wikimedia.org/wiki/File:The_most_powerful_attention-consuming_tools_in_the_history_of_the_world.webm",
+  "size": [
+   3840,
+   2160
+  ],
+  "dur": 255.36
+ }
+}

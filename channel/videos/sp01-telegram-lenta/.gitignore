@@ -1,0 +1,4 @@
+render/*
+# видео-вставки не коммитим (mp4/webm); источники — в assets/CREDITS.md
+assets/*.webm
+assets/tg/*.mp4

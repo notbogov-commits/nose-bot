@@ -160,7 +160,7 @@ def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm",
         night = is_night()
     dark, acc, acc2 = THEMES.get(theme, THEMES["ai"])
     if night:
-        bg, ink, muted, accent, pill = (20, 21, 26), (245, 245, 248), (140, 142, 150), acc2, (20, 21, 26)
+        bg, ink, muted, accent, pill = (12, 24, 44), (245, 245, 248), (140, 155, 180), acc2, (12, 24, 44)
     else:
         bg, ink, muted, accent, pill = (245, 242, 235), (18, 18, 20), (110, 110, 115), LIGHT_ACC.get(theme, (220, 60, 40)), (245, 242, 235)
     W = H = SQ

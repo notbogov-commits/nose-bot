@@ -15,7 +15,7 @@ card_emotion: sly     # happy | neutral | sly | surprised
 card_color: cold      # cold | warm
 card_label: Новость
 image: путь/к/своей/картинке.jpg   # вместо карточки, необязательно
-theme: vice           # стилизация под тему: vice | cyber | space | hardware | ai | money
+theme: vice           # стилизация под тему: vice | cyber | space | hardware | ai | money | fire | ice | sunset | gold | lime
                       # фото (photo_url или image) перекрашивается в цвета темы + заголовок card_title + кубик
 pin: yes              # закрепить пост, необязательно
 photo_url: https://…  # настоящее фото из первоисточника (иначе карточка)

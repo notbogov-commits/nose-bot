@@ -35,6 +35,7 @@ import shutil
 import sys
 import tempfile
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 
@@ -121,6 +122,32 @@ def download(url, tmp, kind):
     return out
 
 
+STOCK = ("gettyimages", "shutterstock", "reuters", "apnews", "ap.org", "tass", "istockphoto", "alamy")
+
+
+def og_image(body):
+    """og:image первой ссылки-первоисточника в тексте поста (публикатор видит интернет, писатель — нет)."""
+    import re
+    for href in re.findall(r'href="(https?://[^"]+)"', body):
+        if "t.me/" in href:
+            continue
+        try:
+            req = urllib.request.Request(href, headers={"User-Agent": "Mozilla/5.0 (iinside-publisher)"})
+            with urllib.request.urlopen(req, timeout=20) as r:
+                page = r.read(600_000).decode("utf-8", "replace")
+        except Exception as e:
+            print(f"не открыл {href}: {e}")
+            continue
+        m = (re.search(r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)', page)
+             or re.search(r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:image["\']', page)
+             or re.search(r'<meta[^>]+name=["\']twitter:image["\'][^>]+content=["\']([^"\']+)', page))
+        if m:
+            url = urllib.parse.urljoin(href, m.group(1).replace("&amp;", "&"))
+            if not any(x in url.lower() for x in STOCK):
+                return url
+    return None
+
+
 def styled(meta, tmp, photo):
     from card import make_styled
     return make_styled(meta.get("card_title", ""), os.path.join(tmp, "styled.jpg"), photo=photo,
@@ -192,6 +219,20 @@ def send(token, chat, meta, body, dry):
             pic = download(meta["photo_url"], tmp, "photo")
             if pic and meta.get("theme"):
                 pic = styled(meta, tmp, pic)
+        # автор 2026-12-05: однотонных обложек не бывает. Нет фото — берём og:image первоисточника,
+        # нет и его — градиентный фон.
+        if not pic and meta.get("theme") and not meta.get("image") and not dry:
+            url = og_image(body)
+            pic = download(url, tmp, "photo") if url else None
+            if pic:
+                print(f"фото из первоисточника: {url}")
+                pic = styled(meta, tmp, pic)
+        if not pic and meta.get("theme") and not meta.get("image"):
+            from card import ios_mesh
+            warm = meta.get("theme") in ("fire", "sunset", "gold", "money") or meta.get("card_color") == "warm"
+            grad = os.path.join(tmp, "gradient.jpg")
+            ios_mesh(False, seed=sum(map(ord, meta.get("card_title", ""))), palette="orange" if warm else "apple").save(grad)
+            pic = styled(meta, tmp, grad)
         pic = pic or picture(meta, tmp)
         if dry:
             if pic:

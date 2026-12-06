@@ -28,6 +28,32 @@ BANNED = [
 EMOJI = re.compile("[\U0001F300-\U0001FAFF☀-➿⭐✅]")
 
 
+def palette_neighbours(path):
+    """Соседние по времени посты с обложкой не должны быть одной палитры (автор 2026-12-06: «меняй цвет»)."""
+    meta, _ = parse(path)
+    if meta.get("type", "news") not in ("news", "text") or meta.get("video_url"):
+        return []
+    me = str(meta.get("publish_at", ""))
+    rows = []
+    for folder in ("posted", "queue"):
+        d = os.path.join(TG, folder)
+        for n in os.listdir(d):
+            fp = os.path.join(d, n)
+            if not n.endswith(".md") or os.path.abspath(fp) == os.path.abspath(path):
+                continue
+            try:
+                m2, _ = parse(fp)
+            except Exception:
+                continue
+            if m2.get("type", "news") in ("news", "text") and not m2.get("video_url"):
+                rows.append((str(m2.get("publish_at", "")), m2.get("theme", "ai"), n))
+    rows.sort()
+    before = [r for r in rows if r[0] < me][-1:]
+    after = [r for r in rows if r[0] > me][:1]
+    return [f"палитра {meta.get('theme', 'ai')} та же, что у соседнего поста {n}: смени theme"
+            for t, th, n in before + after if th == meta.get("theme", "ai")]
+
+
 def check(path):
     meta, body = parse(path)
     errors, warns = [], []
@@ -53,6 +79,7 @@ def check(path):
         errors.append(f"тире: {dashes} (максимум 3)")
     if meta.get("type") == "edit":
         return errors, warns
+    errors += palette_neighbours(path)
     # обложка: только постер с настоящим подходящим фото (автор 2026-12-06: «откажись от таких фонов»)
     if meta.get("type", "news") in ("news", "text") and not meta.get("video_url"):
         if meta.get("layout", "poster") != "poster":

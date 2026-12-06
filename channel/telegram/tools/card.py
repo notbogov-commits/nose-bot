@@ -416,6 +416,21 @@ POSTER_ACC = {
 MARK = (255, 55, 55)
 
 
+def poster_bg(acc):
+    """Глубокий фон низа обложки в цвет темы: у каждой темы своя палитра (автор 2026-12-06)."""
+    return tuple(int(c * 0.17) + 4 for c in acc)
+
+
+def pick_cube(patch):
+    """Кубик должен отличаться цветом от фона под ним: берём тёплый или холодный — что дальше по цвету."""
+    from PIL import ImageStat
+    bg = ImageStat.Stat(patch.convert("RGB")).mean
+    tone = {"warm": (180, 107, 40), "cold": (28, 148, 169)}
+    dist = {k: sum((a - b) ** 2 for a, b in zip(v, bg)) ** 0.5 for k, v in tone.items()}
+    best = max(dist, key=dist.get)
+    return best, dist[best]
+
+
 def _wrap(d, text, f, max_w):
     words, lines, cur = text.split(), [], ""
     for w in words:
@@ -487,7 +502,7 @@ def make_poster(title, out, photo, theme="ai", emotion="surprised", label="НО�
     for y in range(H):
         t = max(0.0, (y - g0) / max(1, H - g0))
         grad.putpixel((0, y), int(250 * min(1.0, t * 1.35) ** 1.1))
-    img = Image.composite(Image.new("RGB", (W, H), (8, 8, 20)), img, grad.resize((W, H)))
+    img = Image.composite(Image.new("RGB", (W, H), poster_bg(acc)), img, grad.resize((W, H)))
     # тень под заголовком: читается даже на светлом фото
     sh = Image.new("L", (W, H), 0)
     sd = ImageDraw.Draw(sh)
@@ -523,10 +538,17 @@ def make_poster(title, out, photo, theme="ai", emotion="surprised", label="НО�
         d = ImageDraw.Draw(img)
     # подпись и кубик
     d.text((40, H - 46), "ИИнсайд · новости глазами ИИ", font=font("Manrope-Bold.ttf", 28), fill=(225, 225, 235), anchor="lm")
-    cube = Image.open(os.path.join(MASCOT, f"kubik-warm-{emotion if emotion in EMOTIONS else 'sly'}.png")).convert("RGBA")
+    ccol, cdist = pick_cube(img.crop((W - 150, H - 130, W, H)))
+    cube = Image.open(os.path.join(MASCOT, f"kubik-{ccol}-{emotion if emotion in EMOTIONS else 'sly'}.png")).convert("RGBA")
     cube = cube.crop(cube.getbbox())
     sc = 100 / max(cube.size)
     cube = cube.resize((int(cube.width * sc), int(cube.height * sc)), Image.LANCZOS)
-    img.paste(cube, (W - cube.width - 36, H - cube.height - 16), cube)
+    cx, cy = W - cube.width - 36, H - cube.height - 16
+    # светлый ореол в цвет темы — кубик не сливается с фоном
+    halo = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(halo).ellipse((cx - 26, cy - 22, cx + cube.width + 26, cy + cube.height + 22), fill=120 if cdist < 140 else 70)
+    halo = halo.filter(ImageFilter.GaussianBlur(18))
+    img = Image.composite(Image.new("RGB", (W, H), acc), img, halo)
+    img.paste(cube, (cx, cy), cube)
     img.save(out, "JPEG", quality=92)
     return out

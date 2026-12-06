@@ -438,6 +438,20 @@ def make_poster(title, out, photo, theme="ai", emotion="surprised", label="НО�
     im = Image.open(photo).convert("RGB")
     side = min(im.width, im.height) / max(1.0, zoom)
     fx, fy = focus if focus else (0.5, 0.45)
+    # главное у нижнего края фото: продлеваем низ размытым отражением, чтобы поднять главное над заголовком
+    need = fy * im.height + side * 0.62 - im.height
+    if focus and need > 0:
+        ext = int(min(need, side * 0.45))
+        tail = ImageOps.flip(im.crop((0, im.height - ext, im.width, im.height))).filter(ImageFilter.GaussianBlur(25))
+        tall = Image.new("RGB", (im.width, im.height + ext))
+        tall.paste(im, (0, 0))
+        tall.paste(ImageEnhance.Brightness(tail).enhance(0.8), (0, im.height))
+        # шов сглаживаем: полоса вокруг стыка размыта
+        y0 = max(0, im.height - 60)
+        band = tall.crop((0, y0, im.width, im.height + 60)).filter(ImageFilter.GaussianBlur(20))
+        tall.paste(band, (0, y0))
+        fy = fy * im.height / tall.height
+        im = tall
     cx = min(max(fx * im.width, side / 2), im.width - side / 2)
     # главное ставим на треть высоты: низ кадра занимает заголовок
     cy = min(max(fy * im.height + side * 0.18, side / 2), im.height - side / 2)

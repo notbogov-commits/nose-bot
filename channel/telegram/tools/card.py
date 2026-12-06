@@ -439,9 +439,9 @@ def make_poster(title, out, photo, theme="ai", emotion="surprised", label="НО�
     side = min(im.width, im.height) / max(1.0, zoom)
     fx, fy = focus if focus else (0.5, 0.45)
     # главное у нижнего края фото: продлеваем низ размытым отражением, чтобы поднять главное над заголовком
-    need = fy * im.height + side * 0.70 - im.height
+    need = fy * im.height + side * 0.74 - im.height
     if focus and need > 0:
-        ext = int(min(need, side * 0.45))
+        ext = int(min(need, side * 0.6))
         tail = ImageOps.flip(im.crop((0, im.height - ext, im.width, im.height))).filter(ImageFilter.GaussianBlur(25))
         tall = Image.new("RGB", (im.width, im.height + ext))
         tall.paste(im, (0, 0))
@@ -454,7 +454,8 @@ def make_poster(title, out, photo, theme="ai", emotion="surprised", label="НО�
         im = tall
     cx = min(max(fx * im.width, side / 2), im.width - side / 2)
     # главное ставим на треть высоты: низ кадра занимает заголовок
-    cy = min(max(fy * im.height + side * 0.22, side / 2), im.height - side / 2)
+    # главное — в верхнюю четверть: нижнюю половину кадра занимает огромный заголовок
+    cy = min(max(fy * im.height + side * 0.24, side / 2), im.height - side / 2)
     box = (int(cx - side / 2), int(cy - side / 2), int(cx + side / 2), int(cy + side / 2))
     img = im.crop(box).resize((W, H), Image.LANCZOS)
     # фото не должно быть тусклым: растягиваем контраст и добавляем сочности (автор 2026-12-06)

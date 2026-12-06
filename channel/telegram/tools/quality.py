@@ -25,8 +25,6 @@ def photo_problems(path):
     mean, std = st.mean[0], st.stddev[0]
     if mean < 55:
         out.append(f"фото тёмное (яркость {mean:.0f}/255): ищи светлее")
-    if std < 38:
-        out.append(f"фото тусклое, без контраста ({std:.0f}): ищи сочнее")
     # «цветность» по Хаслеру — Зюсструнку: серое и блёклое фото даёт меньше 25
     px = list(sm.getdata())
     rg = [r - gg for r, gg, b in px]
@@ -38,6 +36,9 @@ def photo_problems(path):
     colorful = (srg ** 2 + syb ** 2) ** 0.5 + 0.3 * (mrg ** 2 + myb ** 2) ** 0.5
     if colorful < 22:
         out.append(f"фото блёклое (цветность {colorful:.0f}): нужно живое цветное фото")
+    # тусклое: мало контраста и мало цвета одновременно (яркий игровой кадр с мягким светом — норма)
+    if std < 24 or (std < 36 and colorful < 32):
+        out.append(f"фото тусклое (контраст {std:.0f}, цветность {colorful:.0f}): ищи сочнее")
     # заливки: градиенты, логотипы на фоне, скриншоты интерфейсов — много ровных участков
     w, h = g.size
     flat = tot = 0
@@ -97,6 +98,6 @@ def repeats(path, days=14):
             if len(common) >= 3 or (mine and len(common) / max(1, min(len(mine), len(other))) >= 0.5 and len(common) >= 2):
                 errors.append(f"тема повторяет {folder}/{n} (общее: {', '.join(sorted(common))})")
             lab = meta.get("card_label", "").lower()
-            if lab and lab not in ("новость", "новинка") and lab == m2.get("card_label", "").lower() and n[:10] >= (dt.date.today() - dt.timedelta(days=2)).isoformat():
+            if lab in ("перевожу", "это про меня", "проверка на враньё", "инструмент недели") and lab == m2.get("card_label", "").lower() and n[:10] >= (dt.date.today() - dt.timedelta(days=2)).isoformat():
                 warns.append(f"рубрика «{meta.get('card_label')}» уже была {n[:10]}: не чаще раза в 3 дня")
-    return errors, warns
+    return errors, sorted(set(warns))

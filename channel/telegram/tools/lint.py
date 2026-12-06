@@ -7,7 +7,8 @@ import os
 import re
 import sys
 
-from publish import QUEUE, parse
+from publish import QUEUE, TG, parse
+from quality import photo_problems, repeats
 
 BANNED = [
     r"революционн", r"\bпрорыв", r"новая эра", r"нову[юо] эр", r"правила игры", r"важный шаг",
@@ -52,6 +53,20 @@ def check(path):
         errors.append(f"тире: {dashes} (максимум 3)")
     if meta.get("type") == "edit":
         return errors, warns
+    # обложка: только постер с настоящим подходящим фото (автор 2026-12-06: «откажись от таких фонов»)
+    if meta.get("type", "news") in ("news", "text") and not meta.get("video_url"):
+        if meta.get("layout", "poster") != "poster":
+            errors.append(f"layout: {meta.get('layout')} — старый стиль запрещён, только poster")
+        img = meta.get("image")
+        if not img:
+            errors.append("нет фото: скачай подходящее фото в media/ и укажи image: (без фото пост не выходит)")
+        else:
+            p = img if os.path.isabs(img) else os.path.join(TG, img)
+            errors += [f"фото: {x}" for x in photo_problems(p)]
+    # темы не повторять (автор 2026-12-06: «ты темы повторяешь, одно и то же постишь»)
+    e2, w2 = repeats(path)
+    errors += e2
+    warns += w2
     # лента новостей Telegram: короткий крючок и крупный заголовок в квадратной миниатюре
     first = text.strip().splitlines()[0] if text.strip() else ""
     if len(first) > 70:

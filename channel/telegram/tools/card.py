@@ -6,7 +6,7 @@ import argparse
 import math
 import os
 
-from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 FONTS = os.path.join(ROOT, "videos", "lib", "fonts")
@@ -443,6 +443,9 @@ def make_poster(title, out, photo, theme="ai", emotion="surprised", label="НО�
     cy = min(max(fy * im.height + side * 0.18, side / 2), im.height - side / 2)
     box = (int(cx - side / 2), int(cy - side / 2), int(cx + side / 2), int(cy + side / 2))
     img = im.crop(box).resize((W, H), Image.LANCZOS)
+    # фото не должно быть тусклым: растягиваем контраст и добавляем сочности (автор 2026-12-06)
+    img = ImageOps.autocontrast(img, cutoff=1)
+    img = ImageEnhance.Color(img).enhance(1.15)
     img = ImageEnhance.Contrast(img).enhance(1.06)
     d = ImageDraw.Draw(img)
     # заголовок: до 40% высоты, внизу

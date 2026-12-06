@@ -71,18 +71,14 @@ def check(path):
     first = text.strip().splitlines()[0] if text.strip() else ""
     if len(first) > 70:
         warns.append(f"первая строка {len(first)} знаков: в ленте лучше до 60–70")
-    ct = meta.get("card_title", "")
-    if ct and (len(ct) > 26 or len(ct.split()) > 4):
-        warns.append(f"card_title «{ct}»: для миниатюры ленты 2–4 слова, до 25 знаков")
     # обложка-постер (основной стиль с 2026-12-06): факты, цитата и маркер должны читаться в миниатюре
-    facts = [f.strip() for f in meta.get("facts", "").split(";") if f.strip()]
-    if len(facts) > 3:
-        errors.append(f"facts: {len(facts)} факта (максимум 3)")
-    for f in facts:
-        if len(f) > 18:
-            errors.append(f"факт «{f}» длиннее 18 знаков: в миниатюре не прочитать")
+    if meta.get("facts") and meta.get("type") != "edit":
+        errors.append("facts больше не используем (автор 2026-12-06: плашки в углу не нужны), доп. информация — в quote")
     if len(meta.get("quote", "")) > 45:
         errors.append("quote длиннее 45 знаков: стикер закроет фото")
+    ct = meta.get("card_title", "")
+    if ct and len(ct) > 24:
+        errors.append(f"card_title «{ct}» длиннее 24 знаков: буквы станут мелкими")
     if meta.get("focus"):
         try:
             fx, fy = [float(x) for x in meta["focus"].replace(" ", "").split(",")]

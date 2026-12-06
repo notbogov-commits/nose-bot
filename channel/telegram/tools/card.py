@@ -406,8 +406,8 @@ if __name__ == "__main__":
 
 # ---------------------------------------------------------------------------
 # «Постер» — основной стиль обложки (выбран автором 2026-12-06, вариант А):
-# фото на весь квадрат, затемнение снизу, огромный заголовок; поверх фото — факты на плашках,
-# стикер с цитатой и красный маркерный круг со стрелкой вокруг главного на фото.
+# фото на весь квадрат, затемнение снизу, огромный заголовок; поверх фото — один жёлтый стикер
+# с дополнительной информацией (кругов и плашек нет — решение автора 2026-12-06).
 POSTER_ACC = {
     "ai": (200, 255, 60), "lime": (200, 255, 60), "vice": (255, 90, 190), "cyber": (60, 240, 210),
     "space": (150, 170, 255), "hardware": (255, 150, 50), "money": (90, 235, 140), "fire": (255, 110, 60),
@@ -431,8 +431,8 @@ def _wrap(d, text, f, max_w):
 def make_poster(title, out, photo, theme="ai", emotion="surprised", label="НОВОСТЬ",
                 facts=(), quote=None, focus=None, focus_r=0.085, zoom=1.0):
     """Квадрат 1080: фото во весь кадр, заголовок крупно внизу, информация поверх фото.
-    focus — (x, y) главного на исходном фото в долях 0..1: по нему кадрируем и рисуем маркерный круг.
-    facts — до 3 коротких фактов на плашках справа сверху. quote — цитата на жёлтом стикере."""
+    focus — (x, y) главного на исходном фото в долях 0..1: по нему кадрируем (главное над заголовком).
+    quote — доп. информация на жёлтом стикере (цитата, цифра, срок). facts, label, focus_r не рисуются."""
     W = H = SQ
     acc = POSTER_ACC.get(theme, POSTER_ACC["ai"])
     im = Image.open(photo).convert("RGB")
@@ -485,64 +485,27 @@ def make_poster(title, out, photo, theme="ai", emotion="surprised", label="НО�
     for i, line in enumerate(lines):
         d.text((40, ty + i * lh), line, font=tf, fill=acc if i == len(lines) - 1 else (255, 255, 255))
 
-    def chip(xy, text, f, fg, bg, anchor="la", pad=(16, 8)):
-        x0, y0, x1, y1 = d.textbbox(xy, text, font=f, anchor=anchor)
-        r = (x0 - pad[0], y0 - pad[1], x1 + pad[0], y1 + pad[1])
-        d.rectangle(r, fill=bg)
-        d.text(xy, text, font=f, fill=fg, anchor=anchor)
-        return r
-
-    taken = []
-    taken.append(chip((40, 40), label.upper(), font("Manrope-Bold.ttf", 34), (255, 255, 255), (10, 10, 10)))
-    y = 40
-    for fact in list(facts)[:3]:
-        ff = font(TITLE_FONT, 46)
-        while d.textlength(fact.upper(), font=ff) > W * 0.5 and ff.size > 30:
-            ff = font(TITLE_FONT, ff.size - 2)
-        r = chip((W - 40, y), fact.upper(), ff, (10, 10, 10), acc, anchor="ra")
-        taken.append(r)
-        y = r[3] + 14
-    # маркерный круг вокруг главного
-    circ = None
-    if focus:
-        px = (fx * im.width - box[0]) / side * W
-        py = (fy * im.height - box[1]) / side * H
-        R = focus_r * W
-        for k in range(3):
-            d.ellipse((px - R + k * 2, py - R * 1.08 - k, px + R - k, py + R * 1.04 + k), outline=MARK, width=7)
-        circ = (px, py, R)
-    # стикер с цитатой: на стороне, противоположной кругу
+    # автор 2026-12-06: без красных кругов и плашек по углам; доп. информация — только жёлтый стикер
     if quote:
-        qf = font("Manrope-Bold.ttf", 36)
-        ql = _wrap(d, quote, qf, 300)[:4]
-        qw = int(max(d.textlength(l, font=qf) for l in ql)) + 52
-        qh = len(ql) * 47 + 40
+        px = (fx * im.width - box[0]) / side * W if focus else W / 2
+        qf = font("Manrope-Bold.ttf", 40)
+        ql = _wrap(d, quote, qf, 380)[:4]
+        qw = int(max(d.textlength(l, font=qf) for l in ql)) + 56
+        qh = len(ql) * 52 + 44
         st = Image.new("RGBA", (qw, qh), (255, 238, 110, 255))
         sdr = ImageDraw.Draw(st)
         for i, l in enumerate(ql):
-            sdr.text((26, 20 + i * 47), l, font=qf, fill=(10, 10, 10))
-        left = not circ or circ[0] >= W / 2
-        st = st.rotate(5 if left else -5, expand=True, resample=Image.BICUBIC)
-        sx = 50 if left else W - 50 - st.width
-        sy = max(taken[0][3] + 40, (taken[-1][3] + 30) if not left else 0)
+            sdr.text((28, 22 + i * 52), l, font=qf, fill=(10, 10, 10))
+        left = px >= W / 2  # стикер на стороне, где нет главного
+        st = st.rotate(4 if left else -4, expand=True, resample=Image.BICUBIC)
+        sx = 44 if left else W - 44 - st.width
+        sy = 54
         shadow = Image.new("RGBA", st.size, (0, 0, 0, 0))
         shadow.paste((0, 0, 0, 130), (0, 0), st)
         shadow = shadow.filter(ImageFilter.GaussianBlur(10))
         img.paste(shadow, (sx + 6, sy + 10), shadow)
         img.paste(st, (sx, sy), st)
         d = ImageDraw.Draw(img)
-        if circ:
-            # стрелка от стикера к кругу
-            px, py, R = circ
-            ax = sx + st.width + 14 if left else sx - 14
-            ay = sy + st.height // 2
-            ang = math.atan2(py - ay, px - ax)
-            ex, ey = px - math.cos(ang) * (R + 12), py - math.sin(ang) * (R + 12)
-            if math.hypot(ex - ax, ey - ay) > 40:
-                d.line([(ax, ay), (ex, ey)], fill=MARK, width=8)
-                hx, hy = ex + math.cos(ang) * 6, ey + math.sin(ang) * 6
-                pts = [(hx, hy)] + [(hx - math.cos(ang + s * 0.5) * 34, hy - math.sin(ang + s * 0.5) * 34) for s in (1, -1)]
-                d.polygon(pts, fill=MARK)
     # подпись и кубик
     d.text((40, H - 46), "ИИнсайд · новости глазами ИИ", font=font("Manrope-Bold.ttf", 28), fill=(225, 225, 235), anchor="lm")
     cube = Image.open(os.path.join(MASCOT, f"kubik-warm-{emotion if emotion in EMOTIONS else 'sly'}.png")).convert("RGBA")

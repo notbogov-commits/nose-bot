@@ -16,7 +16,12 @@ card_emotion: sly     # happy | neutral | sly | surprised
 card_color: cold      # cold | warm
 card_label: Новость
 image: путь/к/своей/картинке.jpg   # вместо карточки, необязательно
-layout: card          # раскладка обложки: card (по умолчанию) | marker; заголовок крупно сверху, фото в рамке снизу
+layout: poster        # раскладка обложки: poster (по умолчанию, фото на весь квадрат) | card | marker
+facts: 170 см · 62 кг; Массово — 2027   # poster: до 3 фактов на плашках справа сверху, через «;»
+quote: Краснеть я пока не умею          # poster: цитата на жёлтом стикере
+focus: 0.76, 0.38     # poster: где на исходном фото главное (доли ширины и высоты): кадр + красный круг
+focus_r: 0.085        # poster: радиус круга в долях стороны, необязательно
+zoom: 2.6             # poster: приблизить кадр к focus (1 — весь кадр), необязательно
 bg: orange            # цветной фон карточки, необязательно: ios | orange | pink | mint | sky
 theme: vice           # стилизация под тему: vice | cyber | space | hardware | ai | money | fire | ice | sunset | gold | lime
                       # фото (photo_url или image) перекрашивается в цвета темы + заголовок card_title + кубик
@@ -149,12 +154,21 @@ def og_image(body):
     return None
 
 
-def styled(meta, tmp, photo):
-    from card import make_styled
+def styled(meta, tmp, photo, real=True):
+    from card import make_styled, make_poster
+    if meta.get("layout", "poster") == "poster" and photo and real:
+        # основной стиль с 2026-12-06: фото во весь квадрат + факты, цитата и маркер поверх
+        num = lambda v: [float(x) for x in v.replace(" ", "").split(",")] if v else None
+        return make_poster(meta.get("card_title", ""), os.path.join(tmp, "poster.jpg"), photo,
+                           theme=meta.get("theme", "ai"), emotion=meta.get("card_emotion", "sly"),
+                           label=meta.get("card_label", "Новость"),
+                           facts=[f.strip() for f in meta.get("facts", "").split(";") if f.strip()],
+                           quote=meta.get("quote") or None, focus=num(meta.get("focus")),
+                           focus_r=float(meta.get("focus_r", 0.085)), zoom=float(meta.get("zoom", 1)))
     return make_styled(meta.get("card_title", ""), os.path.join(tmp, "styled.jpg"), photo=photo,
                        theme=meta["theme"], emotion=meta.get("card_emotion", "sly"),
                        color=meta.get("card_color", "warm"), label=meta.get("card_label", "Новость"),
-                       layout=meta.get("layout", "card"), bg_color=meta.get("bg"),
+                       layout=meta.get("layout", "card") if meta.get("layout") != "poster" else "card", bg_color=meta.get("bg"),
                        big=True, title_pos="top")
 
 
@@ -244,7 +258,7 @@ def send(token, chat, meta, body, dry):
             warm = meta.get("theme") in ("fire", "sunset", "gold", "money") or meta.get("card_color") == "warm"
             grad = os.path.join(tmp, "gradient.jpg")
             ios_mesh(False, seed=sum(map(ord, meta.get("card_title", ""))), palette="orange" if warm else "apple").save(grad)
-            pic = styled(meta, tmp, grad)
+            pic = styled(meta, tmp, grad, real=False)
         pic = pic or picture(meta, tmp)
         if dry:
             if pic:

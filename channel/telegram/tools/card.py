@@ -3,9 +3,10 @@
 python3 card.py "Заголовок поста" out.jpg [--emotion sly] [--color warm] [--label НОВОСТЬ]
 """
 import argparse
+import math
 import os
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 FONTS = os.path.join(ROOT, "videos", "lib", "fonts")
@@ -401,3 +402,136 @@ if __name__ == "__main__":
     p.add_argument("--label", default="НОВОСТЬ")
     a = p.parse_args()
     make_card(a.title, a.out, a.emotion, a.color, a.label)
+
+
+# ---------------------------------------------------------------------------
+# «Постер» — основной стиль обложки (выбран автором 2026-12-06, вариант А):
+# фото на весь квадрат, затемнение снизу, огромный заголовок; поверх фото — факты на плашках,
+# стикер с цитатой и красный маркерный круг со стрелкой вокруг главного на фото.
+POSTER_ACC = {
+    "ai": (200, 255, 60), "lime": (200, 255, 60), "vice": (255, 90, 190), "cyber": (60, 240, 210),
+    "space": (150, 170, 255), "hardware": (255, 150, 50), "money": (90, 235, 140), "fire": (255, 110, 60),
+    "ice": (110, 210, 255), "sunset": (255, 140, 110), "gold": (255, 210, 60),
+}
+MARK = (255, 55, 55)
+
+
+def _wrap(d, text, f, max_w):
+    words, lines, cur = text.split(), [], ""
+    for w in words:
+        t = (cur + " " + w).strip()
+        if d.textlength(t, font=f) <= max_w or not cur:
+            cur = t
+        else:
+            lines.append(cur)
+            cur = w
+    return lines + ([cur] if cur else [])
+
+
+def make_poster(title, out, photo, theme="ai", emotion="surprised", label="НОВОСТЬ",
+                facts=(), quote=None, focus=None, focus_r=0.085, zoom=1.0):
+    """Квадрат 1080: фото во весь кадр, заголовок крупно внизу, информация поверх фото.
+    focus — (x, y) главного на исходном фото в долях 0..1: по нему кадрируем и рисуем маркерный круг.
+    facts — до 3 коротких фактов на плашках справа сверху. quote — цитата на жёлтом стикере."""
+    W = H = SQ
+    acc = POSTER_ACC.get(theme, POSTER_ACC["ai"])
+    im = Image.open(photo).convert("RGB")
+    side = min(im.width, im.height) / max(1.0, zoom)
+    fx, fy = focus if focus else (0.5, 0.45)
+    cx = min(max(fx * im.width, side / 2), im.width - side / 2)
+    # главное ставим на треть высоты: низ кадра занимает заголовок
+    cy = min(max(fy * im.height + side * 0.18, side / 2), im.height - side / 2)
+    box = (int(cx - side / 2), int(cy - side / 2), int(cx + side / 2), int(cy + side / 2))
+    img = im.crop(box).resize((W, H), Image.LANCZOS)
+    img = ImageEnhance.Contrast(img).enhance(1.06)
+    d = ImageDraw.Draw(img)
+    # заголовок: до 40% высоты, внизу
+    tf, lines, lh = fit_title(d, title, W - 80, int(H * 0.40), max_size=240, lh_k=0.92)
+    bottom = H - 96
+    top = bottom - len(lines) * lh
+    # затемнение снизу — от верха заголовка, чтобы фото выше оставалось чистым
+    g0 = max(0, top - 200)
+    grad = Image.new("L", (1, H), 0)
+    for y in range(H):
+        t = max(0.0, (y - g0) / max(1, H - g0))
+        grad.putpixel((0, y), int(240 * min(1.0, t * 1.25) ** 1.2))
+    img = Image.composite(Image.new("RGB", (W, H), (8, 8, 20)), img, grad.resize((W, H)))
+    # тень под заголовком: читается даже на светлом фото
+    sh = Image.new("L", (W, H), 0)
+    sd = ImageDraw.Draw(sh)
+    ty = top + int(tf.size * TITLE_DY)
+    for i, line in enumerate(lines):
+        sd.text((40, ty + i * lh), line, font=tf, fill=200)
+    sh = sh.filter(ImageFilter.GaussianBlur(18))
+    img = Image.composite(Image.new("RGB", (W, H), (0, 0, 0)), img, sh)
+    d = ImageDraw.Draw(img)
+    for i, line in enumerate(lines):
+        d.text((40, ty + i * lh), line, font=tf, fill=acc if i == len(lines) - 1 else (255, 255, 255))
+
+    def chip(xy, text, f, fg, bg, anchor="la", pad=(16, 8)):
+        x0, y0, x1, y1 = d.textbbox(xy, text, font=f, anchor=anchor)
+        r = (x0 - pad[0], y0 - pad[1], x1 + pad[0], y1 + pad[1])
+        d.rectangle(r, fill=bg)
+        d.text(xy, text, font=f, fill=fg, anchor=anchor)
+        return r
+
+    taken = []
+    taken.append(chip((40, 40), label.upper(), font("Manrope-Bold.ttf", 34), (255, 255, 255), (10, 10, 10)))
+    y = 40
+    for fact in list(facts)[:3]:
+        ff = font(TITLE_FONT, 46)
+        while d.textlength(fact.upper(), font=ff) > W * 0.5 and ff.size > 30:
+            ff = font(TITLE_FONT, ff.size - 2)
+        r = chip((W - 40, y), fact.upper(), ff, (10, 10, 10), acc, anchor="ra")
+        taken.append(r)
+        y = r[3] + 14
+    # маркерный круг вокруг главного
+    circ = None
+    if focus:
+        px = (fx * im.width - box[0]) / side * W
+        py = (fy * im.height - box[1]) / side * H
+        R = focus_r * W
+        for k in range(3):
+            d.ellipse((px - R + k * 2, py - R * 1.08 - k, px + R - k, py + R * 1.04 + k), outline=MARK, width=7)
+        circ = (px, py, R)
+    # стикер с цитатой: на стороне, противоположной кругу
+    if quote:
+        qf = font("Manrope-Bold.ttf", 36)
+        ql = _wrap(d, quote, qf, 300)[:4]
+        qw = int(max(d.textlength(l, font=qf) for l in ql)) + 52
+        qh = len(ql) * 47 + 40
+        st = Image.new("RGBA", (qw, qh), (255, 238, 110, 255))
+        sdr = ImageDraw.Draw(st)
+        for i, l in enumerate(ql):
+            sdr.text((26, 20 + i * 47), l, font=qf, fill=(10, 10, 10))
+        left = not circ or circ[0] >= W / 2
+        st = st.rotate(5 if left else -5, expand=True, resample=Image.BICUBIC)
+        sx = 50 if left else W - 50 - st.width
+        sy = max(taken[0][3] + 40, (taken[-1][3] + 30) if not left else 0)
+        shadow = Image.new("RGBA", st.size, (0, 0, 0, 0))
+        shadow.paste((0, 0, 0, 130), (0, 0), st)
+        shadow = shadow.filter(ImageFilter.GaussianBlur(10))
+        img.paste(shadow, (sx + 6, sy + 10), shadow)
+        img.paste(st, (sx, sy), st)
+        d = ImageDraw.Draw(img)
+        if circ:
+            # стрелка от стикера к кругу
+            px, py, R = circ
+            ax = sx + st.width + 14 if left else sx - 14
+            ay = sy + st.height // 2
+            ang = math.atan2(py - ay, px - ax)
+            ex, ey = px - math.cos(ang) * (R + 12), py - math.sin(ang) * (R + 12)
+            if math.hypot(ex - ax, ey - ay) > 40:
+                d.line([(ax, ay), (ex, ey)], fill=MARK, width=8)
+                hx, hy = ex + math.cos(ang) * 6, ey + math.sin(ang) * 6
+                pts = [(hx, hy)] + [(hx - math.cos(ang + s * 0.5) * 34, hy - math.sin(ang + s * 0.5) * 34) for s in (1, -1)]
+                d.polygon(pts, fill=MARK)
+    # подпись и кубик
+    d.text((40, H - 46), "ИИнсайд · новости глазами ИИ", font=font("Manrope-Bold.ttf", 28), fill=(225, 225, 235), anchor="lm")
+    cube = Image.open(os.path.join(MASCOT, f"kubik-warm-{emotion if emotion in EMOTIONS else 'sly'}.png")).convert("RGBA")
+    cube = cube.crop(cube.getbbox())
+    sc = 100 / max(cube.size)
+    cube = cube.resize((int(cube.width * sc), int(cube.height * sc)), Image.LANCZOS)
+    img.paste(cube, (W - cube.width - 36, H - cube.height - 16), cube)
+    img.save(out, "JPEG", quality=92)
+    return out

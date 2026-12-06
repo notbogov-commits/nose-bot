@@ -59,6 +59,21 @@ def check(path):
     ct = meta.get("card_title", "")
     if ct and (len(ct) > 26 or len(ct.split()) > 4):
         warns.append(f"card_title «{ct}»: для миниатюры ленты 2–4 слова, до 25 знаков")
+    # обложка-постер (основной стиль с 2026-12-06): факты, цитата и маркер должны читаться в миниатюре
+    facts = [f.strip() for f in meta.get("facts", "").split(";") if f.strip()]
+    if len(facts) > 3:
+        errors.append(f"facts: {len(facts)} факта (максимум 3)")
+    for f in facts:
+        if len(f) > 18:
+            errors.append(f"факт «{f}» длиннее 18 знаков: в миниатюре не прочитать")
+    if len(meta.get("quote", "")) > 45:
+        errors.append("quote длиннее 45 знаков: стикер закроет фото")
+    if meta.get("focus"):
+        try:
+            fx, fy = [float(x) for x in meta["focus"].replace(" ", "").split(",")]
+            assert 0 <= fx <= 1 and 0 <= fy <= 1
+        except Exception:
+            errors.append("focus: нужно «x, y» в долях 0..1 от исходного фото")
     if (meta.get("card_title") or meta.get("image") or meta.get("photo_url") or meta.get("video_url")) and len(body) > 900:
         errors.append(f"длина {len(body)} знаков при карточке (максимум 900)")
     if meta.get("card_label", "").lower() != "дайджест":

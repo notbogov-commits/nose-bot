@@ -9,7 +9,8 @@
 
 ---
 publish_at: 2026-12-04T09:30+03:00
-type: news            # news | poll | text | edit (message_id, edit_mode: caption|text) | delete (message_id)
+type: news            # news | poll | text | edit (message_id, edit_mode: caption|text|media) | delete (message_id)
+                      # edit_mode: media — заменить картинку поста (берётся как у news: image/theme/card_title…), тело — новая подпись
 card_title: Короткий заголовок на карточку
 card_emotion: sly     # happy | neutral | sly | surprised
 card_color: cold      # cold | warm
@@ -182,6 +183,17 @@ def send(token, chat, meta, body, dry):
     if kind == "edit":
         # правка уже опубликованного поста: message_id и edit_mode (caption — пост с картинкой, text — без)
         mid = int(meta["message_id"])
+        if meta.get("edit_mode") == "media":
+            cap = body + (FOOTER if meta.get("footer", "yes") != "no" else "")
+            with tempfile.TemporaryDirectory() as tmp:
+                pic = picture(meta, tmp)
+                if dry:
+                    shutil.copy(pic, os.path.join(QUEUE, "_preview.jpg"))
+                    return f"edit media {mid}, {len(cap)} знаков"
+                media = {"type": "photo", "media": "attach://photo", "caption": cap, "parse_mode": "HTML"}
+                api(token, "editMessageMedia", {"chat_id": chat, "message_id": mid,
+                                                "media": json.dumps(media, ensure_ascii=False)}, {"photo": pic})
+            return mid
         if dry:
             return f"edit {mid}"
         if meta.get("edit_mode", "caption") == "caption":

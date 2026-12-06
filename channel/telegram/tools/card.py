@@ -20,8 +20,17 @@ CYAN = (34, 227, 196)      # #22E3C4
 EMOTIONS = ("happy", "neutral", "sly", "surprised")
 
 
+TITLE_FONT = "Oswald-Variable.ttf@700"  # автор 2026-12-06: заголовок крупнее и красивее, узкий Oswald
+TITLE_LH = 1.14   # у Oswald высокие буквы: строки чуть реже, чтобы «Ё» не задевала строку выше
+TITLE_DY = -0.20  # и буквы сидят низко в строке: поднимаем на 0.2 кегля, чтобы блок был по центру
+
+
 def font(name, size):
-    return ImageFont.truetype(os.path.join(FONTS, name), size)
+    name, _, wght = name.partition("@")  # «Файл.ttf@900» — вариативный шрифт с заданной жирностью
+    f = ImageFont.truetype(name if os.path.isabs(name) else os.path.join(FONTS, name), size)
+    if wght:
+        f.set_variation_by_axes([int(wght)])
+    return f
 
 
 def wrap_px(draw, text, f, max_w):
@@ -42,13 +51,13 @@ def fit_title(draw, text, max_w, max_h, max_size=88, lh_k=1.2):
     """Подбирает самый крупный кегль, при котором заголовок влезает в блок."""
     text = text.upper()
     for size in range(max_size, 35, -4):
-        f = font("Unbounded-Black.ttf", size)
+        f = font(TITLE_FONT, size)
         lines = wrap_px(draw, text, f, max_w)
-        line_h = int(size * lh_k)
+        line_h = int(size * lh_k * TITLE_LH)
         if (len(lines) * line_h <= max_h
                 and all(draw.textlength(l, font=f) <= max_w for l in lines)):
             return f, lines, line_h
-    f = font("Unbounded-Black.ttf", 36)
+    f = font(TITLE_FONT, 36)
     return f, wrap_px(draw, text, f, max_w)[:8], 43
 
 
@@ -86,7 +95,7 @@ def make_card(title, out, emotion="neutral", color="cold", label="НОВОСТЬ
     d.rounded_rectangle((48, top - 32, 48 + 704, top + block_h + 24), radius=28,
                         fill=PLATE, outline=(60, 60, 70), width=2)
     for i, line in enumerate(lines):
-        d.text((80, top + i * lh), line, font=tf, fill=WHITE)
+        d.text((80, top + i * lh + int(tf.size * TITLE_DY)), line, font=tf, fill=WHITE)
 
     # подпись канала
     sf = font("Manrope-Bold.ttf", 26)
@@ -311,6 +320,7 @@ def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm",
         tf, lines, lh = fit_title(d, title, W - 130, 470, max_size=150)
         bottom = H - 125
         top = bottom - len(lines) * lh
+    top += int(tf.size * TITLE_DY)
     for i, line in enumerate(lines):
         y = top + i * lh
         last = i == len(lines) - 1
@@ -348,7 +358,7 @@ def _finish_top(img, d, title, out, layout, label, pill, ink, muted, accent, bg,
     d.text((70, 72), label.upper(), font=lf, fill=bg if not ios else (20, 20, 30), anchor="lm")
     area_top, area_bot = 124, photo_top - 28
     tf, lines, lh = fit_title(d, title, W - 96, area_bot - area_top, max_size=220, lh_k=1.04)
-    top = area_top + (area_bot - area_top - len(lines) * lh) // 2
+    top = area_top + (area_bot - area_top - len(lines) * lh) // 2 + int(tf.size * TITLE_DY)
     for i, line in enumerate(lines):
         last = i == len(lines) - 1
         d.text((46, top + i * lh), line, font=tf, fill=accent if last else ink)

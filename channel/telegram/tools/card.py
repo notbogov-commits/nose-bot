@@ -311,30 +311,15 @@ def make_styled(title, out, photo=None, theme="ai", emotion="sly", color="warm",
         tf, lines, lh = fit_title(d, title, W - 130, 470, max_size=150)
         bottom = H - 125
         top = bottom - len(lines) * lh
-    # автор 2026-12-06: шрифт должен занимать всё свободное место, чтобы миниатюра читалась.
-    # Ширину упирает самое длинное слово, поэтому буквы вытягиваем по высоте (до 1.7 раза).
-    stretch = 1.0
-    if big:
-        stretch = max(1.0, min(1.7, (area - 30) / max(1, len(lines) * lh)))
-    lay = Image.new("RGBA", (W, len(lines) * lh + 40), (0, 0, 0, 0))
-    ld = ImageDraw.Draw(lay)
     for i, line in enumerate(lines):
-        y = 14 + i * lh
+        y = top + i * lh
         last = i == len(lines) - 1
         if layout == "marker" and last:
-            x0, y0, x1, y1 = ld.textbbox((tx, y), line, font=tf)
-            ld.rounded_rectangle((x0 - 16, y0 - 12, x1 + 16, y1 + 12), radius=14, fill=accent + (255,))
-            ld.text((tx, y), line, font=tf, fill=bg + (255,))
+            x0, y0, x1, y1 = d.textbbox((tx, y), line, font=tf)
+            d.rounded_rectangle((x0 - 16, y0 - 12, x1 + 16, y1 + 12), radius=14, fill=accent)
+            d.text((tx, y), line, font=tf, fill=bg)
         else:
-            ld.text((tx, y), line, font=tf, fill=(accent if last else ink) + (255,))
-    if stretch > 1.0:
-        lay = lay.resize((W, int(lay.height * stretch)), Image.LANCZOS)
-        if flip:
-            top = 40 + (area - int(len(lines) * lh * stretch)) // 2
-        else:
-            top = bottom - int(len(lines) * lh * stretch)
-    img.paste(lay, (0, int(top - 14 * stretch)), lay)
-    d = ImageDraw.Draw(img)
+            d.text((tx, y), line, font=tf, fill=accent if last else ink)
     # подпись и маленький кубик
     d.text((62, H - 52), "ИИнсайд · новости глазами ИИ", font=font("Manrope-Medium.ttf", 26), fill=muted, anchor="lm")
     # кубик не должен сливаться с фоном: тёплый фон → холодный кубик и наоборот

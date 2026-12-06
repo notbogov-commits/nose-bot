@@ -439,7 +439,7 @@ def make_poster(title, out, photo, theme="ai", emotion="surprised", label="НО�
     side = min(im.width, im.height) / max(1.0, zoom)
     fx, fy = focus if focus else (0.5, 0.45)
     # главное у нижнего края фото: продлеваем низ размытым отражением, чтобы поднять главное над заголовком
-    need = fy * im.height + side * 0.62 - im.height
+    need = fy * im.height + side * 0.70 - im.height
     if focus and need > 0:
         ext = int(min(need, side * 0.45))
         tail = ImageOps.flip(im.crop((0, im.height - ext, im.width, im.height))).filter(ImageFilter.GaussianBlur(25))
@@ -454,7 +454,7 @@ def make_poster(title, out, photo, theme="ai", emotion="surprised", label="НО�
         im = tall
     cx = min(max(fx * im.width, side / 2), im.width - side / 2)
     # главное ставим на треть высоты: низ кадра занимает заголовок
-    cy = min(max(fy * im.height + side * 0.18, side / 2), im.height - side / 2)
+    cy = min(max(fy * im.height + side * 0.22, side / 2), im.height - side / 2)
     box = (int(cx - side / 2), int(cy - side / 2), int(cx + side / 2), int(cy + side / 2))
     img = im.crop(box).resize((W, H), Image.LANCZOS)
     # фото не должно быть тусклым: растягиваем контраст и добавляем сочности (автор 2026-12-06)
@@ -463,30 +463,44 @@ def make_poster(title, out, photo, theme="ai", emotion="surprised", label="НО�
     img = ImageEnhance.Contrast(img).enhance(1.06)
     d = ImageDraw.Draw(img)
     # заголовок: до 40% высоты, внизу
-    tf, lines, lh = fit_title(d, title, W - 80, int(H * 0.40), max_size=240, lh_k=0.92)
-    bottom = H - 96
+    # автор 2026-12-06 (вечер): без стикеров, текст крупнее и читабельнее — заголовок до половины кадра
+    tf = None
+    for size in range(320, 120, -6):  # сначала самый крупный кегль, при котором заголовок встаёт в 2 строки
+        f = font(TITLE_FONT, size)
+        ls = wrap_px(d, title.upper(), f, W - 64)
+        lh_ = int(size * 0.9 * TITLE_LH)
+        if len(ls) <= 2 and all(d.textlength(l, font=f) <= W - 64 for l in ls) and len(ls) * lh_ <= H * 0.5:
+            tf, lines, lh = f, ls, lh_
+            break
+    if tf is None:
+        tf, lines, lh = fit_title(d, title, W - 64, int(H * 0.50), max_size=320, lh_k=0.9)
+    bottom = H - 90
     top = bottom - len(lines) * lh
+    # хвосты букв (У, Д, Щ) не должны налезать на подпись канала внизу
+    lb = d.textbbox((32, top + int(tf.size * TITLE_DY) + (len(lines) - 1) * lh), lines[-1], font=tf)[3]
+    if lb > H - 84:
+        top -= lb - (H - 84)
     # затемнение снизу — от верха заголовка, чтобы фото выше оставалось чистым
-    g0 = max(0, top - 200)
+    g0 = max(0, top - 240)
     grad = Image.new("L", (1, H), 0)
     for y in range(H):
         t = max(0.0, (y - g0) / max(1, H - g0))
-        grad.putpixel((0, y), int(240 * min(1.0, t * 1.25) ** 1.2))
+        grad.putpixel((0, y), int(250 * min(1.0, t * 1.35) ** 1.1))
     img = Image.composite(Image.new("RGB", (W, H), (8, 8, 20)), img, grad.resize((W, H)))
     # тень под заголовком: читается даже на светлом фото
     sh = Image.new("L", (W, H), 0)
     sd = ImageDraw.Draw(sh)
     ty = top + int(tf.size * TITLE_DY)
     for i, line in enumerate(lines):
-        sd.text((40, ty + i * lh), line, font=tf, fill=200)
-    sh = sh.filter(ImageFilter.GaussianBlur(18))
+        sd.text((32, ty + i * lh), line, font=tf, fill=230, stroke_width=6, stroke_fill=230)
+    sh = sh.filter(ImageFilter.GaussianBlur(16))
     img = Image.composite(Image.new("RGB", (W, H), (0, 0, 0)), img, sh)
     d = ImageDraw.Draw(img)
     for i, line in enumerate(lines):
-        d.text((40, ty + i * lh), line, font=tf, fill=acc if i == len(lines) - 1 else (255, 255, 255))
+        d.text((32, ty + i * lh), line, font=tf, fill=acc if i == len(lines) - 1 else (255, 255, 255))
 
     # автор 2026-12-06: без красных кругов и плашек по углам; доп. информация — только жёлтый стикер
-    if quote:
+    if False and quote:  # стикеры отменены автором 2026-12-06 (вечер)
         px = (fx * im.width - box[0]) / side * W if focus else W / 2
         qf = font("Manrope-Bold.ttf", 40)
         ql = _wrap(d, quote, qf, 380)[:4]

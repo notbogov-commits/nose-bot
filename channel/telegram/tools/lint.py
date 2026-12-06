@@ -73,12 +73,12 @@ def check(path):
         warns.append(f"первая строка {len(first)} знаков: в ленте лучше до 60–70")
     # обложка-постер (основной стиль с 2026-12-06): факты, цитата и маркер должны читаться в миниатюре
     if meta.get("facts") and meta.get("type") != "edit":
-        errors.append("facts больше не используем (автор 2026-12-06: плашки в углу не нужны), доп. информация — в quote")
-    if len(meta.get("quote", "")) > 45:
-        errors.append("quote длиннее 45 знаков: стикер закроет фото")
+        errors.append("facts больше не используем (автор 2026-12-06: плашки в углу не нужны)")
+    if meta.get("quote") and meta.get("type") != "edit":
+        errors.append("quote больше не используем (автор 2026-12-06: без стикеров)")
     ct = meta.get("card_title", "")
-    if ct and len(ct) > 24:
-        errors.append(f"card_title «{ct}» длиннее 24 знаков: буквы станут мелкими")
+    if ct and len(ct) > 20:
+        errors.append(f"card_title «{ct}» длиннее 20 знаков: буквы станут мелкими (лучше 10–16)")
     if meta.get("focus"):
         try:
             fx, fy = [float(x) for x in meta["focus"].replace(" ", "").split(",")]
